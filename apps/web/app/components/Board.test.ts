@@ -52,14 +52,31 @@ describe('Board', () => {
     const grid = wrapper.get('[role=grid]');
     grid.element.dispatchEvent(pointer('pointerdown', 150, 250, { button: 0 })); // col 1, row 2
     grid.element.dispatchEvent(pointer('pointermove', 350, 260)); // col 3, row 2
-    grid.element.dispatchEvent(pointer('pointermove', 999, 999)); // hors plateau : ramené au bord
+    grid.element.dispatchEvent(pointer('pointermove', 999, 999)); // hors plateau : reste sur sa ligne
     grid.element.dispatchEvent(pointer('pointerup', 350, 260));
     expect(wrapper.emitted('strokeStart')?.[0]).toEqual([{ row: 2, col: 1 }, 'filled']);
-    expect(wrapper.emitted('strokeMove')?.map(([pos]) => pos)).toEqual([
-      { row: 2, col: 3 },
-      { row: 3, col: 3 },
-    ]);
+    expect(wrapper.emitted('strokeMove')?.map(([pos]) => pos)).toEqual([{ row: 2, col: 3 }]);
     expect(wrapper.emitted('strokeEnd')).toHaveLength(1);
+  });
+
+  it('au doigt, un glissé qui dérive reste sur sa ligne et un tremblement ne déborde pas', () => {
+    const wrapper = mountBoard();
+    const grid = wrapper.get('[role=grid]');
+    const touch = { pointerType: 'touch', button: 0 };
+    grid.element.dispatchEvent(pointer('pointerdown', 190, 210, touch)); // col 1, row 2 (près du coin)
+    grid.element.dispatchEvent(pointer('pointermove', 210, 190, touch)); // tremblement : rien
+    expect(wrapper.emitted('strokeMove')).toBeUndefined();
+    grid.element.dispatchEvent(pointer('pointermove', 280, 170, touch)); // vers la droite, en remontant
+    grid.element.dispatchEvent(pointer('pointerup', 280, 170, touch));
+    expect(wrapper.emitted('strokeMove')?.map(([pos]) => pos)).toEqual([{ row: 2, col: 2 }]);
+  });
+
+  it('toucher un indice attire le toucher suivant sur sa ligne', async () => {
+    const wrapper = mountBoard();
+    await wrapper.findAll('.board-row-clues > *')[1]!.trigger('click');
+    const grid = wrapper.get('[role=grid]');
+    grid.element.dispatchEvent(pointer('pointerdown', 150, 210, { pointerType: 'touch' })); // row 2
+    expect(wrapper.emitted('strokeStart')?.[0]?.[0]).toEqual({ row: 1, col: 1 });
   });
 
   it('le clic droit pose une croix, sauf si les croix sont désactivées', () => {

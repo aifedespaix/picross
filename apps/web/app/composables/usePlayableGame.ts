@@ -23,6 +23,7 @@ import {
   type CellState,
   type Grid,
 } from '@/domain/grid';
+import { createSlipTracker, SLIPS_PER_PUZZLE } from '@/domain/slips';
 import { clearGame, loadGame, loadTool, saveGame, saveTool } from '@/domain/saves';
 import { vibrate } from '@/utils/haptics';
 import { useBoard, type BoardSnapshot } from './useBoard';
@@ -82,7 +83,11 @@ export function usePlayableGame() {
   const hints = ref(0);
   /** Indice affiché : une nouvelle demande l'applique, toute modification de la grille l'écarte. */
   const hint = ref<Hint | null>(null);
-  let wrongNow = 0;
+  /** Maladresses pardonnées (case fausse retirée aussitôt), en nombre limité par grille. */
+  const slips = createSlipTracker();
+  const slipsUsed = ref(0);
+  /** S'incrémente à chaque pardon : la page affiche alors une pastille. */
+  const slipForgiven = ref(0);
   /** Lignes et colonnes résolues (clé `r3` / `c5`) : une qui s'ajoute fait entendre « ligne faite ». */
   let solvedLines = new Set<string>();
   /** Pendant la restauration d'une sauvegarde : ni erreur comptée, ni victoire, ni sauvegarde. */
@@ -90,6 +95,7 @@ export function usePlayableGame() {
   /** Partie telle qu'avant le dernier effacement, tant qu'il est annulable (aucun coup joué depuis). */
   const beforeClear = shallowRef<{
     board: BoardSnapshot;
+    slips: number;
     mistakes: number;
     hints: number;
     elapsed: number;
@@ -133,17 +139,21 @@ export function usePlayableGame() {
       const gained = [...solved].filter((key) => !solvedLines.has(key)).length;
       solvedLines = solved;
       if (restoring) {
-        wrongNow = countWrong(grid);
+        slips.update(wrongCells(grid), Date.now(), { count: false });
         return;
       }
-      const wrong = countWrong(grid);
-      const erred = wrong > wrongNow;
+      const { added, forgiven } = slips.update(wrongCells(grid), Date.now());
+      const erred = added > 0;
       if (erred) {
-        mistakes.value += wrong - wrongNow;
+        mistakes.value += added;
         corruption.bump();
         play('error');
       }
-      wrongNow = wrong;
+      if (forgiven > 0) {
+        mistakes.value = Math.max(0, mistakes.value - forgiven);
+        slipsUsed.value = slips.used;
+        slipForgiven.value++;
+      }
       if (isSolved(grid, clues.value)) {
         won.value = true;
         played.value = true;
@@ -173,13 +183,13 @@ export function usePlayableGame() {
     return out;
   }
 
-  /** Cases remplies qui ne font pas partie de l'image. */
-  function countWrong(grid: Grid): number {
+  /** Cases remplies qui ne font pas partie de l'image (clés `ligne:colonne`). */
+  function wrongCells(grid: Grid): string[] {
     const map = puzzle.value?.map ?? [];
-    let wrong = 0;
+    const wrong: string[] = [];
     grid.forEach((line, row) =>
       line.forEach((state, col) => {
-        if (state === 'filled' && !map[row]?.[col]) wrong++;
+        if (state === 'filled' && !map[row]?.[col]) wrong.push(`${row}:${col}`);
       }),
     );
     return wrong;
@@ -203,6 +213,7 @@ export function usePlayableGame() {
       mistakes: mistakes.value,
       elapsed: elapsed.value,
       hints: hints.value,
+      slips: slipsUsed.value,
     });
   }
 
@@ -218,7 +229,8 @@ export function usePlayableGame() {
     mistakes.value = 0;
     hints.value = 0;
     hint.value = null;
-    wrongNow = 0;
+    slips.reset();
+    slipsUsed.value = 0;
     startedAt.value = null;
     elapsed.value = 0;
     timer.pause();
@@ -246,6 +258,7 @@ export function usePlayableGame() {
     }
     const saved = {
       board: board.snapshot(),
+      slips: slipsUsed.value,
       mistakes: mistakes.value,
       hints: hints.value,
       elapsed: startedAt.value !== null ? Date.now() - startedAt.value : elapsed.value,
@@ -266,6 +279,8 @@ export function usePlayableGame() {
       hints.value = saved.hints;
       elapsed.value = saved.elapsed;
       startedAt.value = null;
+      slips.reset(saved.slips);
+      slipsUsed.value = saved.slips;
       board.restoreSnapshot(saved.board);
       solvedLines = solvedLinesOf(board.cells.value);
     } finally {
@@ -295,6 +310,8 @@ export function usePlayableGame() {
     try {
       mistakes.value = saved.mistakes;
       hints.value = saved.hints ?? 0;
+      slipsUsed.value = Math.min(saved.slips ?? 0, SLIPS_PER_PUZZLE);
+      slips.reset(slipsUsed.value);
       elapsed.value = saved.elapsed;
       startedAt.value = null;
       board.load(saved.cells);
@@ -353,6 +370,8 @@ export function usePlayableGame() {
     mistakes,
     hints,
     hint,
+    slipsLeft: computed(() => Math.max(0, SLIPS_PER_PUZZLE - slipsUsed.value)),
+    slipForgiven,
     elapsed,
     clues,
     target,

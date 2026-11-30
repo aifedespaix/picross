@@ -63,6 +63,8 @@
     "confirm": "Confirmer",
     "redo": "Rétablir",
     "resetZoom": "Revenir à la vue d’ensemble",
+    "slipForgiven": "Maladresse pardonnée · encore {n} | Maladresse pardonnée · encore {n}",
+    "slipLast": "Maladresse pardonnée · c’était la dernière pour cette grille",
     "erased": "Grille recommencée, compteur d’erreurs à zéro",
     "winBar": "Résolue en {time}",
     "backToMap": "Retour à la carte"

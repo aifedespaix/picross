@@ -63,6 +63,8 @@
     "confirm": "Confirm",
     "redo": "Redo",
     "resetZoom": "Back to full view",
+    "slipForgiven": "Slip forgiven · {n} left | Slip forgiven · {n} left",
+    "slipLast": "Slip forgiven · that was the last one for this puzzle",
     "erased": "Restarted, mistakes reset",
     "winBar": "Solved in {time}",
     "backToMap": "Back to the map"

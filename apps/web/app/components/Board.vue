@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import {
+  AXIS_THRESHOLD,
+  aimCell,
+  projectOnAxis,
+  strokeAxis,
+  type FracPos,
+  type Magnet,
+} from '@/domain/aim';
 import { clampPos } from '@/domain/geometry';
 import { clueStatus, getColumn, type CellState, type Grid, type Pos } from '@/domain/grid';
 import type { Tool } from '@/domain/stroke';
@@ -67,6 +75,24 @@ const focused = ref(false);
 const keyboardMode = ref(false);
 let dragging = false;
 let mouseDrag = true;
+/** Trait en cours : point de départ (fractionnaire), case d'origine et axe une fois décidé. */
+let strokeFrom: FracPos | null = null;
+let strokeOrigin: Pos | null = null;
+let strokeDir: 'row' | 'col' | null = null;
+let lastEmitted = '';
+
+/**
+ * Aimant : toucher l'indice d'une ligne (ou d'une colonne) la sélectionne ; le prochain toucher
+ * qui tombe à côté est attiré dessus (à l'intersection si les deux sont choisies). Sert une fois.
+ */
+const magnet = ref<Magnet>({ row: null, col: null });
+const hasMagnet = computed(() => magnet.value.row !== null || magnet.value.col !== null);
+function toggleMagnet(axis: 'row' | 'col', index: number) {
+  if (!props.interactive) return;
+  magnet.value = { ...magnet.value, [axis]: magnet.value[axis] === index ? null : index };
+}
+// Nouvelle grille : plus d'aimant.
+watch([width, height], () => (magnet.value = { row: null, col: null }));
 
 // --- Zoom (pincement à deux doigts, Ctrl + molette) --------------------------
 const view = ref<View>({ ...IDENTITY });
@@ -120,16 +146,23 @@ function onWheel(event: WheelEvent) {
   }
 }
 
-function posFromEvent(event: PointerEvent): Pos | null {
+/** Position du pointeur en cases, non arrondie (2.5 = milieu de la troisième case). */
+function fracFromEvent(event: PointerEvent): FracPos | null {
   const rect = gridEl.value?.getBoundingClientRect();
   if (!rect || !rect.width || !rect.height) return null;
   // Calcul par coordonnées : fonctionne aussi pendant un glissé tactile (où le doigt reste
   // « capturé » par la première case) et ne dépend d'aucun gestionnaire par case.
+  return {
+    col: ((event.clientX - rect.left) / rect.width) * width.value,
+    row: ((event.clientY - rect.top) / rect.height) * height.value,
+  };
+}
+
+function posFromEvent(event: PointerEvent): Pos | null {
+  const frac = fracFromEvent(event);
+  if (!frac) return null;
   return clampPos(
-    {
-      col: Math.floor(((event.clientX - rect.left) / rect.width) * width.value),
-      row: Math.floor(((event.clientY - rect.top) / rect.height) * height.value),
-    },
+    { col: Math.floor(frac.col), row: Math.floor(frac.row) },
     width.value,
     height.value,
   );
@@ -154,16 +187,26 @@ function onPointerDown(event: PointerEvent) {
     pinch = pinchState();
     return;
   }
-  const pos = posFromEvent(event);
-  if (!pos) return;
+  const frac = fracFromEvent(event);
+  if (!frac) return;
   keyboardMode.value = false;
   mouseDrag = event.pointerType === 'mouse';
+  const secondary = event.pointerType === 'mouse' && event.button === 2;
+  const tool: Tool = secondary && props.allowCross ? 'crossed' : props.tool;
+  const pos = aimCell(frac, props.cells, tool, {
+    magnet: hasMagnet.value ? magnet.value : null,
+    touch: !mouseDrag,
+  });
+  if (hasMagnet.value) magnet.value = { row: null, col: null };
   dragging = true;
+  strokeFrom = frac;
+  strokeOrigin = pos;
+  strokeDir = null;
+  lastEmitted = `${pos.row}:${pos.col}`;
   cursor.value = pos;
   // Au doigt, la case est cachée : on éclaire sa ligne et sa colonne (et leurs indices).
   if (!mouseDrag) hover.value = pos;
-  const secondary = event.pointerType === 'mouse' && event.button === 2;
-  emit('strokeStart', pos, secondary && props.allowCross ? 'crossed' : props.tool);
+  emit('strokeStart', pos, tool);
 }
 
 function onPointerMove(event: PointerEvent) {
@@ -182,9 +225,19 @@ function onPointerMove(event: PointerEvent) {
     }
     return;
   }
-  const pos = posFromEvent(event);
-  if (event.pointerType === 'mouse' || dragging) hover.value = pos;
-  if (dragging && pos) emit('strokeMove', pos);
+  if (!dragging || !strokeFrom || !strokeOrigin) {
+    if (event.pointerType === 'mouse') hover.value = posFromEvent(event);
+    return;
+  }
+  const frac = fracFromEvent(event);
+  if (!frac) return;
+  strokeDir ??= strokeAxis(strokeFrom, frac, AXIS_THRESHOLD[mouseDrag ? 'mouse' : 'touch']);
+  const pos = projectOnAxis(strokeOrigin, frac, strokeDir, width.value, height.value);
+  hover.value = pos;
+  const key = `${pos.row}:${pos.col}`;
+  if (key === lastEmitted) return;
+  lastEmitted = key;
+  emit('strokeMove', pos);
 }
 
 function endDrag(event?: PointerEvent) {
@@ -192,6 +245,7 @@ function endDrag(event?: PointerEvent) {
   if (pointers.size < 2) pinch = null;
   if (!dragging) return;
   dragging = false;
+  strokeFrom = strokeOrigin = null;
   if (!mouseDrag) hover.value = null;
   emit('strokeEnd');
 }
@@ -247,12 +301,16 @@ function cellClass(state: CellState, row: number, col: number): string[] {
       : props.highlight.index === col);
   if (state === 'filled') classes.push('bg-ink dark:bg-pearl');
   else if (hinted) classes.push('bg-amber-100 dark:bg-amber-900/40');
+  else if (magnet.value.row === row || magnet.value.col === col)
+    classes.push('bg-sky-100 dark:bg-sky-900/40');
   else if (hover.value && (hover.value.row === row || hover.value.col === col))
     classes.push('bg-slate-100 dark:bg-slate-800');
   else classes.push('bg-white dark:bg-slate-900');
   // Séparateurs plus épais toutes les 5 cases pour compter plus facilement.
   if (col > 0 && col % 5 === 0) classes.push('ml-[2px]');
   if (row > 0 && row % 5 === 0) classes.push('mt-[2px]');
+  if (magnet.value.row === row && magnet.value.col === col)
+    classes.push('relative z-10 outline-2 -outline-offset-2 outline-sky-500');
   if (focused.value && keyboardMode.value && cursor.value.row === row && cursor.value.col === col)
     classes.push('relative z-10 outline-2 -outline-offset-2 outline-demon');
   return classes;
@@ -281,6 +339,9 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
           :done="colDone[col]"
           :active="hover?.col === col"
           :hinted="highlight?.axis === 'col' && highlight.index === col"
+          :selected="magnet.col === col"
+          :class="{ 'cursor-pointer': interactive }"
+          @click="toggleMagnet('col', col)"
         />
       </div>
       <div class="board-row-clues" aria-hidden="true">
@@ -292,6 +353,9 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
           :done="rowDone[row]"
           :active="hover?.row === row"
           :hinted="highlight?.axis === 'row' && highlight.index === row"
+          :selected="magnet.row === row"
+          :class="{ 'cursor-pointer': interactive }"
+          @click="toggleMagnet('row', row)"
         />
       </div>
 
@@ -404,7 +468,8 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
   grid-area: cols;
   display: grid;
   grid-template-columns: repeat(var(--cols), 1fr);
-  align-items: end;
+  /* Toute la hauteur est touchable (aimant), les nombres restent en bas. */
+  align-items: stretch;
 }
 .board-row-clues {
   grid-area: rows;

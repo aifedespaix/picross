@@ -260,6 +260,20 @@ function undoErase() {
   game.undoClear();
   hideErased();
 }
+/** Pastille « Maladresse pardonnée » (case fausse retirée aussitôt). */
+const slipToast = ref(false);
+let slipTimer: ReturnType<typeof setTimeout> | undefined;
+watch(game.slipForgiven, () => {
+  slipToast.value = true;
+  clearTimeout(slipTimer);
+  slipTimer = setTimeout(() => (slipToast.value = false), 2500);
+});
+// Une erreur comptée efface la pastille : elle ne doit pas laisser croire à un pardon.
+watch(game.mistakes, (now, before) => {
+  if (now > before) slipToast.value = false;
+});
+onBeforeUnmount(() => clearTimeout(slipTimer));
+
 // Un coup joué après l'effacement : il n'est plus annulable, la pastille disparaît.
 watch(game.canUndoClear, (can) => {
   if (!can) hideErased();
@@ -645,6 +659,17 @@ useSeoMeta({
     <div
       class="pointer-events-none absolute inset-x-0 bottom-20 z-20 flex justify-center px-3 short:bottom-3"
     >
+      <div
+        v-if="slipToast && !erasedToast"
+        class="flex items-center rounded-2xl bg-ink px-4 py-2 text-sm text-pearl shadow-lg dark:bg-pearl dark:text-ink"
+        role="status"
+      >
+        {{
+          game.slipsLeft.value > 0
+            ? t('game.slipForgiven', { n: game.slipsLeft.value }, game.slipsLeft.value)
+            : t('game.slipLast')
+        }}
+      </div>
       <div
         v-if="erasedToast"
         class="pointer-events-auto flex items-center gap-3 rounded-2xl bg-ink py-1.5 pr-1.5 pl-4 text-sm text-pearl shadow-lg dark:bg-pearl dark:text-ink"
