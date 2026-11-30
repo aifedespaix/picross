@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   AXIS_THRESHOLD,
@@ -12,7 +12,16 @@ import {
 import { clampPos } from '@/domain/geometry';
 import { clueStatus, getColumn, type CellState, type Grid, type Pos } from '@/domain/grid';
 import type { Tool } from '@/domain/stroke';
-import { IDENTITY, panBy, zoomAt, type Layout, type View } from '@/domain/zoom';
+import {
+  IDENTITY,
+  MAX_SCALE,
+  MIN_SCALE,
+  panBy,
+  clueOverlay,
+  zoomAt,
+  type Layout,
+  type View,
+} from '@/domain/zoom';
 import ClueLine from './ClueLine.vue';
 import Icon from './Icon.vue';
 
@@ -120,6 +129,143 @@ function relativeToFrame(clientX: number, clientY: number) {
   return { x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) };
 }
 
+/** Zoom à une échelle donnée, autour d'un point du cadre (par défaut son centre). */
+function zoomTo(scale: number, center?: { x: number; y: number }) {
+  const l = layout();
+  if (!l) return;
+  const at = center ?? { x: l.frame.width / 2, y: l.frame.height / 2 };
+  view.value = zoomAt(view.value, scale / view.value.scale, at, l);
+}
+
+// --- Curseur de zoom (au doigt, grandes grilles) ------------------------------
+/** Écran tactile : le pincement est peu pratique d'une main, on propose un curseur. */
+const coarse = ref(false);
+onMounted(() => {
+  coarse.value = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+});
+const showZoomSlider = computed(
+  () => props.interactive && coarse.value && Math.max(width.value, height.value) >= 10,
+);
+/** Dernière case touchée : le premier zoom se fait autour d'elle (là où l'on jouait). */
+let lastTouched: Pos | null = null;
+function zoomFocus(): { x: number; y: number } | undefined {
+  if (zoomed.value || !lastTouched) return undefined;
+  const grid = gridEl.value?.getBoundingClientRect();
+  if (!grid) return undefined;
+  return relativeToFrame(
+    grid.left + ((lastTouched.col + 0.5) / width.value) * grid.width,
+    grid.top + ((lastTouched.row + 0.5) / height.value) * grid.height,
+  );
+}
+const trackEl = ref<HTMLElement>();
+let sliding = false;
+/** Point fixe pendant tout un glissé du curseur (la case touchée en dernier, sinon le centre). */
+let slideFocus: { x: number; y: number } | undefined;
+function slideTo(event: PointerEvent) {
+  const rect = trackEl.value?.getBoundingClientRect();
+  if (!rect?.height) return;
+  // Le rail laisse 8 px en haut et en bas (le pouce y reste entier).
+  const along = (event.clientY - rect.top - 8) / Math.max(rect.height - 16, 1);
+  const ratio = 1 - Math.min(Math.max(along, 0), 1);
+  zoomTo(MIN_SCALE + ratio * (MAX_SCALE - MIN_SCALE), slideFocus);
+}
+function onSliderDown(event: PointerEvent) {
+  event.preventDefault();
+  sliding = true;
+  slideFocus = zoomFocus();
+  try {
+    trackEl.value?.setPointerCapture?.(event.pointerId);
+  } catch {
+    // sans capture, le glissé suit quand même tant que le doigt reste sur le curseur
+  }
+  slideTo(event);
+}
+function onSliderMove(event: PointerEvent) {
+  if (sliding) slideTo(event);
+}
+function onSliderUp() {
+  sliding = false;
+}
+const ZOOM_STEP = 1.5;
+function zoomStep(direction: 1 | -1) {
+  zoomTo(view.value.scale * ZOOM_STEP ** direction, zoomFocus());
+}
+function onSliderKey(event: KeyboardEvent) {
+  if (event.key === 'ArrowUp' || event.key === 'ArrowRight') zoomStep(1);
+  else if (event.key === 'ArrowDown' || event.key === 'ArrowLeft') zoomStep(-1);
+  else if (event.key === 'Home') resetZoom();
+  else if (event.key === 'End') zoomTo(MAX_SCALE, zoomFocus());
+  else return;
+  event.preventDefault();
+}
+const sliderRatio = computed(() => (view.value.scale - MIN_SCALE) / (MAX_SCALE - MIN_SCALE));
+
+// --- Déplacement à un doigt en glissant les indices (quand on a zoomé) ---------
+let panFrom: { id: number; x: number; y: number; moved: boolean } | null = null;
+/** Après un glissé sur les indices, le « clic » qui suit ne sélectionne pas la ligne. */
+let swallowClick = false;
+function onCluesDown(event: PointerEvent) {
+  if (!zoomed.value || panFrom || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  panFrom = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+}
+function onCluesMove(event: PointerEvent) {
+  if (!panFrom || panFrom.id !== event.pointerId) return;
+  const dx = event.clientX - panFrom.x;
+  const dy = event.clientY - panFrom.y;
+  if (!panFrom.moved && Math.hypot(dx, dy) < 8) return;
+  if (!panFrom.moved) {
+    panFrom.moved = true;
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    } catch {
+      // idem
+    }
+  }
+  const l = layout();
+  if (l) view.value = panBy(view.value, dx, dy, l);
+  panFrom.x = event.clientX;
+  panFrom.y = event.clientY;
+}
+function onCluesUp(event: PointerEvent) {
+  if (!panFrom || panFrom.id !== event.pointerId) return;
+  swallowClick = panFrom.moved;
+  panFrom = null;
+}
+function onCluesClick(event: MouseEvent) {
+  if (!swallowClick) return;
+  swallowClick = false;
+  event.stopPropagation();
+}
+
+/** Indices lisibles par-dessus le plateau zoomé (voir `clueOverlay`). */
+const overlay = computed(() => {
+  const l = zoomed.value ? layout() : null;
+  const grid = gridEl.value;
+  if (!l || !grid) return null;
+  return clueOverlay(
+    view.value,
+    l,
+    { x: grid.offsetLeft, y: grid.offsetTop, cell: grid.offsetWidth / Math.max(width.value, 1) },
+    { rows: props.rowClues, cols: props.colClues },
+  );
+});
+/** Décalage des bandes d'indices superposées (la bande des colonnes passe avant celle des lignes). */
+const overlayTop = computed(() =>
+  overlay.value?.cols ? overlay.value.cols.top + overlay.value.cols.height : 0,
+);
+const overlayLeft = computed(() =>
+  overlay.value?.rows ? overlay.value.rows.left + overlay.value.rows.width : 0,
+);
+/** Indices d'une ligne / colonne : couleur si indice, aimant ou case survolée. */
+function overlayClass(axis: 'row' | 'col', index: number): string {
+  if (props.highlight?.axis === axis && props.highlight.index === index)
+    return 'bg-amber-200 dark:bg-amber-800/60';
+  if (magnet.value[axis] === index) return 'bg-sky-200 dark:bg-sky-800/60';
+  if ((axis === 'row' ? hover.value?.row : hover.value?.col) === index)
+    return 'bg-slate-200 dark:bg-slate-800';
+  return '';
+}
+
 function resetZoom() {
   view.value = { ...IDENTITY };
 }
@@ -204,6 +350,7 @@ function onPointerDown(event: PointerEvent) {
   strokeDir = null;
   lastEmitted = `${pos.row}:${pos.col}`;
   cursor.value = pos;
+  lastTouched = pos;
   // Au doigt, la case est cachée : on éclaire sa ligne et sa colonne (et leurs indices).
   if (!mouseDrag) hover.value = pos;
   emit('strokeStart', pos, tool);
@@ -320,108 +467,263 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
 </script>
 
 <template>
-  <div ref="frameEl" class="board-frame" :class="{ 'has-zoom': zoomed }">
-    <div
-      ref="boardEl"
-      class="board"
-      :class="{ 'is-zoomed': zoomed }"
-      :style="{
-        ...vars,
-        transform: zoomed ? `translate(${view.x}px, ${view.y}px) scale(${view.scale})` : undefined,
-      }"
-    >
-      <div class="board-col-clues" aria-hidden="true">
-        <ClueLine
-          v-for="(clues, col) in colClues"
-          :key="col"
-          direction="col"
-          :clues="clues"
-          :done="colDone[col]"
-          :active="hover?.col === col"
-          :hinted="highlight?.axis === 'col' && highlight.index === col"
-          :selected="magnet.col === col"
-          :class="{ 'cursor-pointer': interactive }"
-          @click="toggleMagnet('col', col)"
-        />
-      </div>
-      <div class="board-row-clues" aria-hidden="true">
-        <ClueLine
-          v-for="(clues, row) in rowClues"
-          :key="row"
-          direction="row"
-          :clues="clues"
-          :done="rowDone[row]"
-          :active="hover?.row === row"
-          :hinted="highlight?.axis === 'row' && highlight.index === row"
-          :selected="magnet.row === row"
-          :class="{ 'cursor-pointer': interactive }"
-          @click="toggleMagnet('row', row)"
-        />
-      </div>
-
+  <div class="board-shell">
+    <div ref="frameEl" class="board-frame" :class="{ 'has-zoom': zoomed }">
       <div
-        ref="gridEl"
-        class="board-cells"
-        role="grid"
-        tabindex="0"
-        :aria-label="t('game.boardLabel', { width, height })"
-        :aria-readonly="!interactive"
-        @pointerdown="onPointerDown"
-        @pointermove="onPointerMove"
-        @pointerup="endDrag"
-        @pointercancel="endDrag"
-        @lostpointercapture="endDrag"
-        @wheel="onWheel"
-        @pointerleave="hover = null"
-        @contextmenu.prevent
-        @keydown="onKeyDown"
-        @focus="onFocus"
-        @blur="focused = false"
+        ref="boardEl"
+        class="board"
+        :class="{ 'is-zoomed': zoomed }"
+        :style="{
+          ...vars,
+          transform: zoomed
+            ? `translate(${view.x}px, ${view.y}px) scale(${view.scale})`
+            : undefined,
+        }"
       >
-        <div v-for="(line, row) in cells" :key="row" role="row" class="contents">
-          <div
-            v-for="(state, col) in line"
+        <div
+          class="board-col-clues"
+          aria-hidden="true"
+          @pointerdown="onCluesDown"
+          @pointermove="onCluesMove"
+          @pointerup="onCluesUp"
+          @pointercancel="onCluesUp"
+          @click.capture="onCluesClick"
+        >
+          <ClueLine
+            v-for="(clues, col) in colClues"
             :key="col"
-            role="gridcell"
-            class="flex items-center justify-center"
-            :class="cellClass(state, row, col)"
-            :aria-label="`${t('game.cell', { row: row + 1, col: col + 1 })}, ${stateLabel(state)}`"
-          >
-            <svg
-              v-if="state === 'crossed'"
-              class="size-[60%] text-slate-400 dark:text-slate-500"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="3"
-              stroke-linecap="round"
-              aria-hidden="true"
+            direction="col"
+            :clues="clues"
+            :done="colDone[col]"
+            :active="hover?.col === col"
+            :hinted="highlight?.axis === 'col' && highlight.index === col"
+            :selected="magnet.col === col"
+            :class="{ 'cursor-pointer': interactive }"
+            @click="toggleMagnet('col', col)"
+          />
+        </div>
+        <div
+          class="board-row-clues"
+          aria-hidden="true"
+          @pointerdown="onCluesDown"
+          @pointermove="onCluesMove"
+          @pointerup="onCluesUp"
+          @pointercancel="onCluesUp"
+          @click.capture="onCluesClick"
+        >
+          <ClueLine
+            v-for="(clues, row) in rowClues"
+            :key="row"
+            direction="row"
+            :clues="clues"
+            :done="rowDone[row]"
+            :active="hover?.row === row"
+            :hinted="highlight?.axis === 'row' && highlight.index === row"
+            :selected="magnet.row === row"
+            :class="{ 'cursor-pointer': interactive }"
+            @click="toggleMagnet('row', row)"
+          />
+        </div>
+
+        <div
+          ref="gridEl"
+          class="board-cells"
+          role="grid"
+          tabindex="0"
+          :aria-label="t('game.boardLabel', { width, height })"
+          :aria-readonly="!interactive"
+          @pointerdown="onPointerDown"
+          @pointermove="onPointerMove"
+          @pointerup="endDrag"
+          @pointercancel="endDrag"
+          @lostpointercapture="endDrag"
+          @wheel="onWheel"
+          @pointerleave="hover = null"
+          @contextmenu.prevent
+          @keydown="onKeyDown"
+          @focus="onFocus"
+          @blur="focused = false"
+        >
+          <div v-for="(line, row) in cells" :key="row" role="row" class="contents">
+            <div
+              v-for="(state, col) in line"
+              :key="col"
+              role="gridcell"
+              class="flex items-center justify-center"
+              :class="cellClass(state, row, col)"
+              :aria-label="`${t('game.cell', { row: row + 1, col: col + 1 })}, ${stateLabel(state)}`"
             >
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
+              <svg
+                v-if="state === 'crossed'"
+                class="size-[60%] text-slate-400 dark:text-slate-500"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="3"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </div>
           </div>
         </div>
       </div>
+      <template v-if="overlay">
+        <div
+          v-if="overlay.rows"
+          class="clue-overlay clue-overlay-rows"
+          :style="{
+            left: `${overlay.rows.left}px`,
+            width: `${overlay.rows.width}px`,
+            top: `${overlayTop}px`,
+            fontSize: `${overlay.font}px`,
+          }"
+          aria-hidden="true"
+          @pointerdown="onCluesDown"
+          @pointermove="onCluesMove"
+          @pointerup="onCluesUp"
+          @pointercancel="onCluesUp"
+          @click.capture="onCluesClick"
+        >
+          <div
+            v-for="(clues, row) in rowClues"
+            :key="row"
+            class="clue-overlay-line inset-x-0 justify-end gap-[0.35em] pr-1"
+            :class="overlayClass('row', row)"
+            :style="{
+              top: `${overlay.gridY + row * overlay.cell - overlayTop}px`,
+              height: `${overlay.cell}px`,
+            }"
+            @click="toggleMagnet('row', row)"
+          >
+            <span
+              v-for="(value, index) in clues.length ? clues : [0]"
+              :key="index"
+              :class="rowDone[row]?.[index] ? 'opacity-30' : ''"
+              >{{ value }}</span
+            >
+          </div>
+        </div>
+        <div
+          v-if="overlay.cols"
+          class="clue-overlay clue-overlay-cols"
+          :style="{
+            top: `${overlay.cols.top}px`,
+            height: `${overlay.cols.height}px`,
+            left: `${overlayLeft}px`,
+            fontSize: `${overlay.font}px`,
+          }"
+          aria-hidden="true"
+          @pointerdown="onCluesDown"
+          @pointermove="onCluesMove"
+          @pointerup="onCluesUp"
+          @pointercancel="onCluesUp"
+          @click.capture="onCluesClick"
+        >
+          <div
+            v-for="(clues, col) in colClues"
+            :key="col"
+            class="clue-overlay-line inset-y-0 flex-col justify-end pb-0.5"
+            :class="overlayClass('col', col)"
+            :style="{
+              left: `${overlay.gridX + col * overlay.cell - overlayLeft}px`,
+              width: `${overlay.cell}px`,
+            }"
+            @click="toggleMagnet('col', col)"
+          >
+            <span
+              v-for="(value, index) in clues.length ? clues : [0]"
+              :key="index"
+              :class="colDone[col]?.[index] ? 'opacity-30' : ''"
+              >{{ value }}</span
+            >
+          </div>
+        </div>
+        <div
+          v-if="overlay.rows && overlay.cols"
+          class="clue-overlay"
+          :style="{
+            left: `${overlay.rows.left}px`,
+            top: `${overlay.cols.top}px`,
+            width: `${overlay.rows.width}px`,
+            height: `${overlay.cols.height}px`,
+          }"
+          aria-hidden="true"
+        />
+      </template>
+      <button
+        v-if="zoomed"
+        type="button"
+        class="zoom-reset btn btn-icon"
+        :aria-label="t('game.resetZoom')"
+        :title="t('game.resetZoom')"
+        @click="resetZoom"
+      >
+        <Icon name="shrink" />
+      </button>
     </div>
-    <button
-      v-if="zoomed"
-      type="button"
-      class="zoom-reset btn btn-icon"
-      :aria-label="t('game.resetZoom')"
-      :title="t('game.resetZoom')"
-      @click="resetZoom"
-    >
-      <Icon name="shrink" />
-    </button>
+    <div v-if="showZoomSlider" class="zoom-slider">
+      <button
+        type="button"
+        class="zoom-slider-btn"
+        :aria-label="t('game.zoomIn')"
+        tabindex="-1"
+        @click="zoomStep(1)"
+      >
+        <Icon name="plus" class="size-4" />
+      </button>
+      <div
+        ref="trackEl"
+        class="zoom-slider-track"
+        role="slider"
+        tabindex="0"
+        aria-orientation="vertical"
+        :aria-label="t('game.zoom')"
+        :aria-valuemin="MIN_SCALE"
+        :aria-valuemax="MAX_SCALE"
+        :aria-valuenow="Math.round(view.scale * 10) / 10"
+        :aria-valuetext="`×${view.scale.toFixed(1)}`"
+        @pointerdown="onSliderDown"
+        @pointermove="onSliderMove"
+        @pointerup="onSliderUp"
+        @pointercancel="onSliderUp"
+        @keydown="onSliderKey"
+      >
+        <div class="zoom-slider-rail" />
+        <div
+          class="zoom-slider-thumb"
+          :style="{ top: `calc(8px + (100% - 16px) * ${1 - sliderRatio})` }"
+        />
+      </div>
+      <button
+        type="button"
+        class="zoom-slider-btn"
+        :aria-label="t('game.zoomOut')"
+        tabindex="-1"
+        :disabled="!zoomed"
+        @click="zoomStep(-1)"
+      >
+        <Icon name="minus" class="size-4" />
+      </button>
+    </div>
   </div>
 </template>
 
 <style scoped>
 @reference '../assets/css/main.css';
 /* Le cadre mesure l'espace disponible ; la taille d'une case en découle (unités de conteneur). */
+.board-shell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+}
 .board-frame {
   container-type: size;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 100%;
   display: grid;
   place-items: center;
@@ -441,6 +743,7 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
 }
 
 .board {
+  position: relative; /* repère des positions de la grille (offsetLeft / offsetTop) */
   --cell: clamp(
     12px,
     min(
@@ -475,6 +778,87 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
   grid-area: rows;
   display: grid;
   grid-template-rows: repeat(var(--rows), 1fr);
+}
+.has-zoom .board-col-clues,
+.has-zoom .board-row-clues {
+  /* En zoom, glisser les indices déplace la vue (pas la page). */
+  touch-action: none;
+  position: relative;
+}
+/* Indices par-dessus le plateau zoomé : taille fixe, fond opaque, au bord du cadre. */
+.clue-overlay {
+  position: absolute;
+  z-index: 3;
+  overflow: hidden;
+  touch-action: none;
+  @apply bg-pearl shadow-sm dark:bg-ink;
+}
+.clue-overlay-rows {
+  bottom: 0;
+}
+.clue-overlay-cols {
+  right: 0;
+}
+.clue-overlay-line {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  line-height: 1.15;
+  border-radius: 2px;
+  cursor: pointer;
+  @apply font-semibold tabular-nums;
+}
+
+.zoom-slider {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  width: 32px;
+  padding: 4px 0;
+  border-radius: 9999px;
+  @apply bg-slate-100/90 text-slate-600 dark:bg-slate-800/90 dark:text-slate-300;
+}
+.zoom-slider-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+}
+.zoom-slider-btn:disabled {
+  opacity: 0.35;
+}
+.zoom-slider-track {
+  position: relative;
+  width: 32px;
+  height: clamp(96px, 30vh, 200px);
+  touch-action: none;
+  cursor: ns-resize;
+}
+.zoom-slider-rail {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  bottom: 8px;
+  width: 4px;
+  transform: translateX(-50%);
+  border-radius: 9999px;
+  @apply bg-slate-300 dark:bg-slate-600;
+}
+.zoom-slider-thumb {
+  position: absolute;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  @apply bg-ink shadow dark:bg-pearl;
+}
+.zoom-slider-track:focus-visible {
+  @apply outline-2 outline-demon;
+  border-radius: 9999px;
 }
 
 .board-cells {

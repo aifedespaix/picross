@@ -60,3 +60,53 @@ export function zoomAt(
 export function panBy(view: View, dx: number, dy: number, layout: Layout): View {
   return clampView({ ...view, x: view.x + dx, y: view.y + dy }, layout);
 }
+
+/** Bandes d'indices affichées par-dessus le plateau zoomé (à taille lisible, collées au bord). */
+export interface ClueOverlay {
+  /** Taille d'une case à l'écran (px) et position de la grille dans le cadre. */
+  cell: number;
+  gridX: number;
+  gridY: number;
+  /** Taille des chiffres. */
+  font: number;
+  /** Bande des lignes (à gauche), si celle du plateau est rognée. */
+  rows: { left: number; width: number } | null;
+  /** Bande des colonnes (en haut), si celle du plateau est rognée. */
+  cols: { top: number; height: number } | null;
+}
+
+/**
+ * En zoom, les indices du plateau grossissent et sortent du cadre. On affiche alors des bandes
+ * de taille fixe, alignées sur les lignes / colonnes visibles, comme les en-têtes figés d'un tableur.
+ * `grid` : position (x, y) et taille d'une case de la grille dans le plateau, avant zoom.
+ */
+export function clueOverlay(
+  view: View,
+  layout: Layout,
+  grid: { x: number; y: number; cell: number },
+  clues: { rows: number[][]; cols: number[][] },
+): ClueOverlay | null {
+  if (view.scale <= 1.001) return null;
+  const s = view.scale;
+  const cell = grid.cell * s;
+  const gridX = layout.board.left + view.x + grid.x * s;
+  const gridY = layout.board.top + view.y + grid.y * s;
+  const font = Math.min(Math.max(cell * 0.4, 10), 14);
+  // Largeur réelle de la plus longue ligne d'indices (un chiffre ≈ 0,62 em, espace 0,35 em).
+  const ems = (line: number[]) => {
+    const values = line.length ? line : [0];
+    return values.join('').length * 0.62 + (values.length - 1) * 0.35;
+  };
+  const width = Math.max(...clues.rows.map(ems), 1) * font + 10;
+  const height =
+    Math.max(...clues.cols.map((line) => Math.max(line.length, 1)), 1) * font * 1.15 + 6;
+  // La bande va du bord du cadre jusqu'à la grille : elle masque aussi l'indice d'origine rogné.
+  return {
+    cell,
+    gridX,
+    gridY,
+    font,
+    rows: gridX - grid.x * s < 0 ? { left: 0, width: Math.max(width, gridX) } : null,
+    cols: gridY - grid.y * s < 0 ? { top: 0, height: Math.max(height, gridY) } : null,
+  };
+}

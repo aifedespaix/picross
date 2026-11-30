@@ -39,6 +39,7 @@ const PATHS = {
   ],
   check: ['M20 6 9 17l-5-5'],
   plus: ['M5 12h14', 'M12 5v14'],
+  minus: ['M5 12h14'],
   trash: [
     'M3 6h18',
     'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6',

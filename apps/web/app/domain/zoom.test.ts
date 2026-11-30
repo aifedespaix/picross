@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampView, IDENTITY, MAX_SCALE, panBy, zoomAt, type Layout } from './zoom';
+import { clampView, IDENTITY, MAX_SCALE, panBy, clueOverlay, zoomAt, type Layout } from './zoom';
 
 // Plateau 200×200 au repos, centré dans un cadre 300×400.
 const layout: Layout = {
@@ -32,5 +32,27 @@ describe('zoom', () => {
     const other = panBy(zoomed, -10_000, -10_000, layout);
     expect(layout.board.left + other.x + 800).toBeGreaterThanOrEqual(300);
     expect(layout.board.top + other.y + 800).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe('clueOverlay', () => {
+  const frameLayout = {
+    board: { left: 10, top: 20, width: 300, height: 300 },
+    frame: { width: 320, height: 340 },
+  };
+  const grid = { x: 60, y: 60, cell: 16 };
+  const slots = { rows: [[1, 2, 3]], cols: [[1, 2, 3]] };
+  it('rien sans zoom', () => {
+    expect(clueOverlay(IDENTITY, frameLayout, grid, slots)).toBeNull();
+  });
+  it('affiche une bande seulement quand celle du plateau est rognée', () => {
+    const near = clueOverlay({ scale: 2, x: -10, y: -20 }, frameLayout, grid, slots)!;
+    expect(near.rows).toBeNull();
+    expect(near.cols).toBeNull();
+    const far = clueOverlay({ scale: 2, x: -200, y: -20 }, frameLayout, grid, slots)!;
+    expect(far.cell).toBe(32);
+    expect(far.gridX).toBe(10 - 200 + 120);
+    expect(far.rows).not.toBeNull();
+    expect(far.cols).toBeNull();
   });
 });
