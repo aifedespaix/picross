@@ -25,7 +25,7 @@ import {
 } from '@/domain/grid';
 import { clearGame, loadGame, loadTool, saveGame, saveTool } from '@/domain/saves';
 import { vibrate } from '@/utils/haptics';
-import { useBoard } from './useBoard';
+import { useBoard, type BoardSnapshot } from './useBoard';
 import { useCorruptionStore } from '@/stores/corruption';
 import { useSettingsStore } from '@/stores/settings';
 import { useSound } from './useSound';
@@ -87,6 +87,13 @@ export function usePlayableGame() {
   let solvedLines = new Set<string>();
   /** Pendant la restauration d'une sauvegarde : ni erreur comptée, ni victoire, ni sauvegarde. */
   let restoring = false;
+  /** Partie telle qu'avant le dernier effacement, tant qu'il est annulable (aucun coup joué depuis). */
+  const beforeClear = shallowRef<{
+    board: BoardSnapshot;
+    mistakes: number;
+    hints: number;
+    elapsed: number;
+  } | null>(null);
 
   const solution = computed(() => (puzzle.value ? fromBits(puzzle.value.map) : []));
   const clues = computed(() => computeClues(solution.value));
@@ -111,6 +118,7 @@ export function usePlayableGame() {
     locked: won,
     transform: autoMark,
     onPaint(states: CellState[]) {
+      beforeClear.value = null;
       startTimer();
       // Un son par case modifiée : une ligne de 6 cases d'un coup s'entend comme 6 cases.
       const count = (wanted: CellState) => states.filter((state) => state === wanted).length;
@@ -205,6 +213,7 @@ export function usePlayableGame() {
   }
 
   function reset() {
+    beforeClear.value = null;
     won.value = false;
     mistakes.value = 0;
     hints.value = 0;
@@ -224,17 +233,49 @@ export function usePlayableGame() {
   }
 
   /**
-   * Efface la grille. Pendant une partie, l'effacement est annulable (historique) ; une partie
-   * gagnée repart de zéro. Le chrono et les erreurs ne sont pas remis à zéro.
+   * Recommence la grille de zéro : cases, chrono, erreurs et indices (une partie sans faute après
+   * un effacement vaut 3 étoiles). Pendant une partie, l'effacement reste annulable via `undoClear`,
+   * qui rend aussi le score d'avant : on ne peut pas s'en servir pour effacer ses erreurs.
    */
   function clear() {
     play('clear');
+    const current = puzzle.value;
     if (won.value) {
-      if (puzzle.value) clearGame(puzzle.value.id);
+      if (current) clearGame(current.id);
       return reset();
     }
-    board.checkpoint();
-    board.load(blankGrid(), { keepHistory: true });
+    const saved = {
+      board: board.snapshot(),
+      mistakes: mistakes.value,
+      hints: hints.value,
+      elapsed: startedAt.value !== null ? Date.now() - startedAt.value : elapsed.value,
+    };
+    reset();
+    if (current) clearGame(current.id);
+    beforeClear.value = saved;
+  }
+
+  /** Annule le dernier effacement : grille, historique, chrono et score reviennent tels quels. */
+  function undoClear(): boolean {
+    const saved = beforeClear.value;
+    if (!saved || won.value) return false;
+    beforeClear.value = null;
+    restoring = true;
+    try {
+      mistakes.value = saved.mistakes;
+      hints.value = saved.hints;
+      elapsed.value = saved.elapsed;
+      startedAt.value = null;
+      board.restoreSnapshot(saved.board);
+      solvedLines = solvedLinesOf(board.cells.value);
+    } finally {
+      restoring = false;
+    }
+    // Le chrono repart là où il en était (la partie était commencée).
+    startTimer();
+    persist();
+    play(Math.random() > 0.5 ? 'undo' : 'undo2');
+    return true;
   }
 
   function start(next: PlayablePuzzle) {
@@ -291,6 +332,8 @@ export function usePlayableGame() {
   watch(board.tool, (tool) => saveTool(tool));
 
   function undo(): boolean {
+    // Juste après un effacement, l'historique est vide : « annuler » rend la partie effacée.
+    if (!board.canUndo.value && beforeClear.value) return undoClear();
     const done = board.undo();
     if (done) play(Math.random() > 0.5 ? 'undo' : 'undo2');
     return done;
@@ -318,6 +361,8 @@ export function usePlayableGame() {
     restore,
     reset,
     clear,
+    undoClear,
+    canUndoClear: computed(() => beforeClear.value !== null),
     undo,
     redo,
     askHint,

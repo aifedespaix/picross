@@ -63,7 +63,7 @@
     "confirm": "Confirmer",
     "redo": "Rétablir",
     "resetZoom": "Revenir à la vue d’ensemble",
-    "erased": "Grille effacée",
+    "erased": "Grille recommencée, compteur d’erreurs à zéro",
     "winBar": "Résolue en {time}",
     "backToMap": "Retour à la carte"
   },

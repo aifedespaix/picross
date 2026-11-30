@@ -9,6 +9,7 @@ import StarRating from '@/components/StarRating.vue';
 import { useJourney } from '@/composables/useJourney';
 import { useMusic } from '@/composables/useMusic';
 import { chapterDone, firstToPlay, levelStatus, type Level, type StepView } from '@/domain/journey';
+import { clearJourneyFocus, getJourneyFocus } from '@/domain/journeyFocus';
 import { formatDuration } from '@/utils/format';
 
 const { t, locale } = useI18n();
@@ -59,6 +60,7 @@ const selectedResult = computed(() =>
 
 function doReset() {
   journey.reset();
+  clearJourneyFocus();
   confirmReset.value = false;
   if (import.meta.client) window.scrollTo({ top: 0 });
 }
@@ -66,9 +68,11 @@ function doReset() {
 onMounted(() => {
   music.setFamily('map');
   journey.load();
+  // Retour d'une grille : on se replace sur elle ; sinon sur la prochaine grille à jouer.
+  const last = getJourneyFocus();
   const view = current.value;
-  const slug = currentLevel.value?.slug;
-  if (!view || view.position === 0 || !slug) return;
+  const slug = last ?? (view && view.position > 0 ? currentLevel.value?.slug : undefined);
+  if (!slug) return;
   // Après la transition de page : le routeur remet sinon la page en haut.
   setTimeout(
     () => document.getElementById(`node-${slug}`)?.scrollIntoView({ block: 'center' }),

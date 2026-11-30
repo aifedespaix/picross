@@ -17,6 +17,7 @@ import {
   type PlayablePuzzle,
 } from '@/composables/usePlayableGame';
 import { findStep, starsFor, type Stars } from '@/domain/journey';
+import { setJourneyFocus } from '@/domain/journeyFocus';
 import { chapterIdOfSlug, trackForChapter, trackForStage, type MusicFamily } from '@/domain/music';
 import { useAuthStore } from '@/stores/auth';
 import { useCorruptionStore } from '@/stores/corruption';
@@ -135,6 +136,7 @@ watch(
   () => puzzle.value?.id,
   () => {
     if (!puzzle.value) return;
+    rememberJourneyLevel();
     game.finale.value = isBoss();
     music.setFamily(chosenFamily());
   },
@@ -144,7 +146,14 @@ onBeforeUnmount(() => {
   ambience.stop();
 });
 
+/** Parcours : la carte se replacera sur la dernière grille jouée (et non sur la prochaine à faire). */
+function rememberJourneyLevel() {
+  const current = puzzle.value;
+  if (journeyMode.value && current?.local) setJourneyFocus(current.id.slice('local-'.length));
+}
+
 onMounted(async () => {
+  rememberJourneyLevel();
   void ambience.start();
   if (puzzle.value) music.setFamily(chosenFamily());
   if (journeyMode.value) journey.load();
@@ -248,9 +257,13 @@ function erase() {
   erasedTimer = setTimeout(hideErased, 5000);
 }
 function undoErase() {
-  game.undo();
+  game.undoClear();
   hideErased();
 }
+// Un coup joué après l'effacement : il n'est plus annulable, la pastille disparaît.
+watch(game.canUndoClear, (can) => {
+  if (!can) hideErased();
+});
 
 function toggleTool() {
   game.board.tool.value = game.board.tool.value === 'filled' ? 'crossed' : 'filled';
@@ -512,7 +525,7 @@ useSeoMeta({
         <button
           type="button"
           class="ghost select-none"
-          :disabled="!game.board.canUndo.value"
+          :disabled="!game.board.canUndo.value && !game.canUndoClear.value"
           :aria-label="t('game.undo')"
           :title="t('game.undo')"
           data-silent

@@ -63,7 +63,7 @@
     "confirm": "Confirm",
     "redo": "Redo",
     "resetZoom": "Back to full view",
-    "erased": "Board cleared",
+    "erased": "Restarted, mistakes reset",
     "winBar": "Solved in {time}",
     "backToMap": "Back to the map"
   },

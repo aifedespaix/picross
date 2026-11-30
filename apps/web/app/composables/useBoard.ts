@@ -15,6 +15,12 @@ export interface BoardOptions {
   onChange?: (grid: Grid) => void;
 }
 
+export interface BoardSnapshot {
+  cells: Grid;
+  history: Grid[];
+  future: Grid[];
+}
+
 /** Nouvel état de chaque case qui diffère entre deux grilles. */
 function changedStates(before: Grid, after: Grid): CellState[] {
   const states: CellState[] = [];
@@ -123,6 +129,18 @@ export function useBoard(initial: Grid, options: BoardOptions = {}) {
     commit(grid);
   }
 
+  /** État complet (grille et historiques), pour revenir en arrière sur une action hors historique. */
+  function snapshot(): BoardSnapshot {
+    return { cells: cells.value, history: history.value, future: future.value };
+  }
+
+  function restoreSnapshot(saved: BoardSnapshot) {
+    stroke = null;
+    history.value = saved.history;
+    future.value = saved.future;
+    commit(saved.cells);
+  }
+
   return {
     cells,
     tool,
@@ -137,5 +155,7 @@ export function useBoard(initial: Grid, options: BoardOptions = {}) {
     redo,
     checkpoint,
     load,
+    snapshot,
+    restoreSnapshot,
   };
 }
