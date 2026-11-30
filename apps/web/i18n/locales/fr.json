@@ -65,6 +65,8 @@
     "zoom": "Zoom",
     "zoomIn": "Zoomer",
     "zoomOut": "Dézoomer",
+    "minimap": "Mini-carte : partie visible de la grille",
+    "panHint": "Pour te déplacer : glisse en dehors des cases (sur les indices) ou sur la mini-carte.",
     "resetZoom": "Revenir à la vue d’ensemble",
     "slipForgiven": "Maladresse pardonnée · encore {n} | Maladresse pardonnée · encore {n}",
     "slipLast": "Maladresse pardonnée · c’était la dernière pour cette grille",

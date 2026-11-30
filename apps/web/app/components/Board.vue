@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   AXIS_THRESHOLD,
@@ -200,15 +200,18 @@ function onSliderKey(event: KeyboardEvent) {
 }
 const sliderRatio = computed(() => (view.value.scale - MIN_SCALE) / (MAX_SCALE - MIN_SCALE));
 
-// --- Déplacement à un doigt en glissant les indices (quand on a zoomé) ---------
+// --- Déplacement à un doigt (quand on a zoomé) -----------------------------------
+// Sur les cases, un doigt dessine ; partout ailleurs dans le cadre (indices, marges), il déplace la vue.
 let panFrom: { id: number; x: number; y: number; moved: boolean } | null = null;
 /** Après un glissé sur les indices, le « clic » qui suit ne sélectionne pas la ligne. */
 let swallowClick = false;
-function onCluesDown(event: PointerEvent) {
+function onPanDown(event: PointerEvent) {
   if (!zoomed.value || panFrom || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  const target = event.target as Element | null;
+  if (target && (gridEl.value?.contains(target) || target.closest('button'))) return;
   panFrom = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
 }
-function onCluesMove(event: PointerEvent) {
+function onPanMove(event: PointerEvent) {
   if (!panFrom || panFrom.id !== event.pointerId) return;
   const dx = event.clientX - panFrom.x;
   const dy = event.clientY - panFrom.y;
@@ -218,7 +221,7 @@ function onCluesMove(event: PointerEvent) {
     try {
       (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
     } catch {
-      // idem
+      // sans capture, le glissé suit quand même tant que le doigt reste dans le cadre
     }
   }
   const l = layout();
@@ -226,16 +229,88 @@ function onCluesMove(event: PointerEvent) {
   panFrom.x = event.clientX;
   panFrom.y = event.clientY;
 }
-function onCluesUp(event: PointerEvent) {
+function onPanUp(event: PointerEvent) {
   if (!panFrom || panFrom.id !== event.pointerId) return;
   swallowClick = panFrom.moved;
   panFrom = null;
 }
-function onCluesClick(event: MouseEvent) {
+function onPanClick(event: MouseEvent) {
   if (!swallowClick) return;
   swallowClick = false;
   event.stopPropagation();
 }
+
+// --- Mini-carte (quand on a zoomé) : la partie visible, qu'on déplace au doigt -----
+const MINIMAP_WIDTH = 36;
+const minimapSize = computed(() => {
+  const ratio = height.value / Math.max(width.value, 1);
+  return { width: MINIMAP_WIDTH, height: Math.min(MINIMAP_WIDTH * ratio, MINIMAP_WIDTH * 2) };
+});
+/** Partie visible de la grille, en fractions (0 à 1) de sa largeur et de sa hauteur. */
+const minimapView = computed(() => {
+  const o = overlay.value;
+  const l = layout();
+  if (!o || !l) return null;
+  const w = o.cell * width.value;
+  const h = o.cell * height.value;
+  const clamp = (v: number) => Math.min(Math.max(v, 0), 1);
+  const x0 = clamp(-o.gridX / w);
+  const y0 = clamp(-o.gridY / h);
+  return {
+    x: x0,
+    y: y0,
+    width: clamp((l.frame.width - o.gridX) / w) - x0,
+    height: clamp((l.frame.height - o.gridY) / h) - y0,
+  };
+});
+const minimapEl = ref<HTMLElement>();
+let minimapDrag = false;
+/** Centre la vue sur le point touché de la mini-carte. */
+function minimapJump(event: PointerEvent) {
+  const rect = minimapEl.value?.getBoundingClientRect();
+  const o = overlay.value;
+  const l = layout();
+  if (!rect?.width || !o || !l) return;
+  const u = Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1);
+  const v = Math.min(Math.max((event.clientY - rect.top) / rect.height, 0), 1);
+  const dx = l.frame.width / 2 - u * o.cell * width.value - o.gridX;
+  const dy = l.frame.height / 2 - v * o.cell * height.value - o.gridY;
+  view.value = panBy(view.value, dx, dy, l);
+}
+function onMinimapDown(event: PointerEvent) {
+  event.preventDefault();
+  minimapDrag = true;
+  try {
+    minimapEl.value?.setPointerCapture?.(event.pointerId);
+  } catch {
+    // idem
+  }
+  minimapJump(event);
+}
+function onMinimapMove(event: PointerEvent) {
+  if (minimapDrag) minimapJump(event);
+}
+function onMinimapUp() {
+  minimapDrag = false;
+}
+
+/** Première fois qu'on zoome au doigt : on explique comment se déplacer. */
+const HINT_KEY = 'picross:pan-hint';
+const panHint = ref(false);
+let panHintTimer: ReturnType<typeof setTimeout> | undefined;
+watch(zoomed, (now) => {
+  if (!now || !showZoomSlider.value) return;
+  try {
+    if (localStorage.getItem(HINT_KEY)) return;
+    localStorage.setItem(HINT_KEY, '1');
+  } catch {
+    return;
+  }
+  panHint.value = true;
+  clearTimeout(panHintTimer);
+  panHintTimer = setTimeout(() => (panHint.value = false), 5000);
+});
+onBeforeUnmount(() => clearTimeout(panHintTimer));
 
 /** Indices lisibles par-dessus le plateau zoomé (voir `clueOverlay`). */
 const overlay = computed(() => {
@@ -468,7 +543,16 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
 
 <template>
   <div class="board-shell">
-    <div ref="frameEl" class="board-frame" :class="{ 'has-zoom': zoomed }">
+    <div
+      ref="frameEl"
+      class="board-frame"
+      :class="{ 'has-zoom': zoomed }"
+      @pointerdown="onPanDown"
+      @pointermove="onPanMove"
+      @pointerup="onPanUp"
+      @pointercancel="onPanUp"
+      @click.capture="onPanClick"
+    >
       <div
         ref="boardEl"
         class="board"
@@ -480,15 +564,7 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
             : undefined,
         }"
       >
-        <div
-          class="board-col-clues"
-          aria-hidden="true"
-          @pointerdown="onCluesDown"
-          @pointermove="onCluesMove"
-          @pointerup="onCluesUp"
-          @pointercancel="onCluesUp"
-          @click.capture="onCluesClick"
-        >
+        <div class="board-col-clues" aria-hidden="true">
           <ClueLine
             v-for="(clues, col) in colClues"
             :key="col"
@@ -502,15 +578,7 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
             @click="toggleMagnet('col', col)"
           />
         </div>
-        <div
-          class="board-row-clues"
-          aria-hidden="true"
-          @pointerdown="onCluesDown"
-          @pointermove="onCluesMove"
-          @pointerup="onCluesUp"
-          @pointercancel="onCluesUp"
-          @click.capture="onCluesClick"
-        >
+        <div class="board-row-clues" aria-hidden="true">
           <ClueLine
             v-for="(clues, row) in rowClues"
             :key="row"
@@ -580,11 +648,6 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
             fontSize: `${overlay.font}px`,
           }"
           aria-hidden="true"
-          @pointerdown="onCluesDown"
-          @pointermove="onCluesMove"
-          @pointerup="onCluesUp"
-          @pointercancel="onCluesUp"
-          @click.capture="onCluesClick"
         >
           <div
             v-for="(clues, row) in rowClues"
@@ -615,11 +678,6 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
             fontSize: `${overlay.font}px`,
           }"
           aria-hidden="true"
-          @pointerdown="onCluesDown"
-          @pointermove="onCluesMove"
-          @pointerup="onCluesUp"
-          @pointercancel="onCluesUp"
-          @click.capture="onCluesClick"
         >
           <div
             v-for="(clues, col) in colClues"
@@ -652,6 +710,7 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
           aria-hidden="true"
         />
       </template>
+      <p v-if="panHint" class="pan-hint" role="status">{{ t('game.panHint') }}</p>
       <button
         v-if="zoomed"
         type="button"
@@ -706,6 +765,47 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
       >
         <Icon name="minus" class="size-4" />
       </button>
+      <div
+        v-if="zoomed && minimapView"
+        ref="minimapEl"
+        class="minimap"
+        role="img"
+        :aria-label="t('game.minimap')"
+        :style="{ width: `${minimapSize.width}px`, height: `${minimapSize.height}px` }"
+        @pointerdown="onMinimapDown"
+        @pointermove="onMinimapMove"
+        @pointerup="onMinimapUp"
+        @pointercancel="onMinimapUp"
+      >
+        <svg
+          :viewBox="`0 0 ${width} ${height}`"
+          preserveAspectRatio="none"
+          class="absolute inset-0 size-full"
+          aria-hidden="true"
+        >
+          <template v-for="(line, row) in cells" :key="row">
+            <template v-for="(state, col) in line" :key="col">
+              <rect
+                v-if="state === 'filled'"
+                :x="col"
+                :y="row"
+                width="1"
+                height="1"
+                class="fill-ink dark:fill-pearl"
+              />
+            </template>
+          </template>
+        </svg>
+        <div
+          class="minimap-view"
+          :style="{
+            left: `${minimapView.x * 100}%`,
+            top: `${minimapView.y * 100}%`,
+            width: `${minimapView.width * 100}%`,
+            height: `${minimapView.height * 100}%`,
+          }"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -732,6 +832,7 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
 /* Rogner seulement quand on zoome ; au repos, rien ne doit être coupé. */
 .board-frame.has-zoom {
   overflow: hidden;
+  touch-action: none; /* en zoom, glisser hors des cases déplace la vue, pas la page */
 }
 
 .zoom-reset {
@@ -809,13 +910,45 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
   @apply font-semibold tabular-nums;
 }
 
+.pan-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 6;
+  width: max-content;
+  max-width: calc(100% - 64px);
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 12px;
+  font-size: 0.8125rem;
+  text-align: center;
+  pointer-events: none;
+  @apply bg-ink text-pearl shadow-lg dark:bg-pearl dark:text-ink;
+}
+
+.minimap {
+  position: relative;
+  flex-shrink: 0;
+  margin-top: 4px;
+  touch-action: none;
+  cursor: grab;
+  border-radius: 3px;
+  @apply bg-white ring-1 ring-slate-300 dark:bg-slate-900 dark:ring-slate-600;
+}
+.minimap-view {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 2px;
+  @apply bg-sky-400/25 ring-2 ring-sky-500 ring-inset;
+}
+
 .zoom-slider {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-  width: 32px;
+  width: 44px;
   padding: 4px 0;
   border-radius: 9999px;
   @apply bg-slate-100/90 text-slate-600 dark:bg-slate-800/90 dark:text-slate-300;

@@ -65,6 +65,8 @@
     "zoom": "Zoom",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
+    "minimap": "Minimap: visible part of the puzzle",
+    "panHint": "To move around: drag outside the cells (on the clues) or on the minimap.",
     "resetZoom": "Back to full view",
     "slipForgiven": "Slip forgiven · {n} left | Slip forgiven · {n} left",
     "slipLast": "Slip forgiven · that was the last one for this puzzle",
