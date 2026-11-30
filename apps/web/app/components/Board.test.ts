@@ -28,10 +28,22 @@ function mountBoard(props: Partial<InstanceType<typeof Board>['$props']> = {}) {
   return wrapper;
 }
 
-const pointer = (type: string, x: number, y: number, extra: object = {}) =>
-  Object.assign(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, ...extra }), {
-    pointerType: 'mouse',
-    pointerId: 1,
+const pointer = (
+  type: string,
+  x: number,
+  y: number,
+  {
+    pointerType = 'mouse',
+    pointerId = 1,
+    ...init
+  }: MouseEventInit & {
+    pointerType?: string;
+    pointerId?: number;
+  } = {},
+) =>
+  Object.assign(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, ...init }), {
+    pointerType,
+    pointerId,
   });
 
 describe('Board', () => {
@@ -76,7 +88,21 @@ describe('Board', () => {
     await wrapper.findAll('.board-row-clues > *')[1]!.trigger('click');
     const grid = wrapper.get('[role=grid]');
     grid.element.dispatchEvent(pointer('pointerdown', 150, 210, { pointerType: 'touch' })); // row 2
+    grid.element.dispatchEvent(pointer('pointerup', 150, 210, { pointerType: 'touch' }));
     expect(wrapper.emitted('strokeStart')?.[0]?.[0]).toEqual({ row: 1, col: 1 });
+  });
+
+  it('au doigt, un second doigt aussitôt (pincement) ne dessine rien', () => {
+    const wrapper = mountBoard();
+    const grid = wrapper.get('[role=grid]');
+    const touch = (id: number) => ({ pointerType: 'touch', pointerId: id });
+    grid.element.dispatchEvent(pointer('pointerdown', 150, 150, touch(1)));
+    grid.element.dispatchEvent(pointer('pointerdown', 250, 250, touch(2)));
+    grid.element.dispatchEvent(pointer('pointermove', 280, 280, touch(2)));
+    grid.element.dispatchEvent(pointer('pointerup', 150, 150, touch(1)));
+    grid.element.dispatchEvent(pointer('pointerup', 280, 280, touch(2)));
+    expect(wrapper.emitted('strokeStart')).toBeUndefined();
+    expect(wrapper.emitted('strokeCancel')).toBeUndefined();
   });
 
   it('le clic droit pose une croix, sauf si les croix sont désactivées', () => {

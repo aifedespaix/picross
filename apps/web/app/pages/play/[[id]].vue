@@ -424,12 +424,12 @@ useSeoMeta({
             @stroke-start="
               (pos, tool) => {
                 hideErased();
-                game.board.begin(pos, tool);
+                game.beginStroke(pos, tool);
               }
             "
             @stroke-move="game.board.move"
             @stroke-end="game.board.end"
-            @stroke-cancel="game.board.cancel()"
+            @stroke-cancel="game.cancelStroke()"
             @cell-action="(pos, tool) => game.board.toggleAt(pos, tool)"
             @undo="game.undo()"
           />

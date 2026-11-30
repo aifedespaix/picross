@@ -22,7 +22,9 @@ import {
   getColumn,
   type CellState,
   type Grid,
+  type Pos,
 } from '@/domain/grid';
+import type { Tool } from '@/domain/stroke';
 import { createSlipTracker, SLIPS_PER_PUZZLE } from '@/domain/slips';
 import { clearGame, loadGame, loadTool, saveGame, saveTool } from '@/domain/saves';
 import { vibrate } from '@/utils/haptics';
@@ -348,6 +350,34 @@ export function usePlayableGame() {
 
   watch(board.tool, (tool) => saveTool(tool));
 
+  /** Score au début du trait en cours : un trait annulé (pincement) n'a rien coûté. */
+  let beforeStroke: { mistakes: number; slips: number } | null = null;
+
+  function beginStroke(pos: Pos, tool: Tool) {
+    beforeStroke = { mistakes: mistakes.value, slips: slipsUsed.value };
+    board.begin(pos, tool);
+  }
+
+  /**
+   * Annule le trait en cours sans rien compter : un second doigt est arrivé, c'était un geste de
+   * zoom. Les erreurs que ce trait avait comptées sont retirées, sans user de pardon.
+   */
+  function cancelStroke() {
+    const saved = beforeStroke;
+    beforeStroke = null;
+    restoring = true;
+    try {
+      board.cancel();
+    } finally {
+      restoring = false;
+    }
+    if (!saved) return;
+    mistakes.value = saved.mistakes;
+    slipsUsed.value = saved.slips;
+    slips.reset(saved.slips, wrongCells(board.cells.value));
+    persist();
+  }
+
   function undo(): boolean {
     // Juste après un effacement, l'historique est vide : « annuler » rend la partie effacée.
     if (!board.canUndo.value && beforeClear.value) return undoClear();
@@ -381,6 +411,8 @@ export function usePlayableGame() {
     reset,
     clear,
     undoClear,
+    beginStroke,
+    cancelStroke,
     canUndoClear: computed(() => beforeClear.value !== null),
     undo,
     redo,

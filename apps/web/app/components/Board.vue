@@ -89,6 +89,20 @@ let strokeFrom: FracPos | null = null;
 let strokeOrigin: Pos | null = null;
 let strokeDir: 'row' | 'col' | null = null;
 let lastEmitted = '';
+/**
+ * Au doigt, le trait ne commence qu'après un court instant (ou dès que le doigt glisse, ou se lève) :
+ * si un second doigt arrive entre-temps, c'était un pincement, et rien n'a été dessiné (ni erreur, ni son).
+ */
+const PINCH_GRACE_MS = 120;
+let pendingStart: { pos: Pos; tool: Tool } | null = null;
+let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+function flushStart() {
+  clearTimeout(pendingTimer);
+  if (!pendingStart) return;
+  const { pos, tool } = pendingStart;
+  pendingStart = null;
+  emit('strokeStart', pos, tool);
+}
 
 /**
  * Aimant : toucher l'indice d'une ligne (ou d'une colonne) la sélectionne ; le prochain toucher
@@ -310,7 +324,10 @@ watch(zoomed, (now) => {
   clearTimeout(panHintTimer);
   panHintTimer = setTimeout(() => (panHint.value = false), 5000);
 });
-onBeforeUnmount(() => clearTimeout(panHintTimer));
+onBeforeUnmount(() => {
+  clearTimeout(panHintTimer);
+  clearTimeout(pendingTimer);
+});
 
 /** Indices lisibles par-dessus le plateau zoomé (voir `clueOverlay`). */
 const overlay = computed(() => {
@@ -400,8 +417,15 @@ function onPointerDown(event: PointerEvent) {
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (pointers.size >= 2) {
     // Deuxième doigt : on abandonne le trait du premier et on passe en zoom / déplacement.
-    if (dragging) {
+    if (pendingStart) {
+      // Le trait n'avait pas encore commencé : rien à annuler.
+      clearTimeout(pendingTimer);
+      pendingStart = null;
       dragging = false;
+      strokeFrom = strokeOrigin = null;
+    } else if (dragging) {
+      dragging = false;
+      strokeFrom = strokeOrigin = null;
       emit('strokeCancel');
     }
     hover.value = null;
@@ -428,7 +452,13 @@ function onPointerDown(event: PointerEvent) {
   lastTouched = pos;
   // Au doigt, la case est cachée : on éclaire sa ligne et sa colonne (et leurs indices).
   if (!mouseDrag) hover.value = pos;
-  emit('strokeStart', pos, tool);
+  if (mouseDrag) {
+    emit('strokeStart', pos, tool);
+    return;
+  }
+  pendingStart = { pos, tool };
+  clearTimeout(pendingTimer);
+  pendingTimer = setTimeout(flushStart, PINCH_GRACE_MS);
 }
 
 function onPointerMove(event: PointerEvent) {
@@ -459,6 +489,7 @@ function onPointerMove(event: PointerEvent) {
   const key = `${pos.row}:${pos.col}`;
   if (key === lastEmitted) return;
   lastEmitted = key;
+  flushStart();
   emit('strokeMove', pos);
 }
 
@@ -469,6 +500,8 @@ function endDrag(event?: PointerEvent) {
   dragging = false;
   strokeFrom = strokeOrigin = null;
   if (!mouseDrag) hover.value = null;
+  // Un toucher bref : le trait commence et finit au lever du doigt.
+  flushStart();
   emit('strokeEnd');
 }
 
