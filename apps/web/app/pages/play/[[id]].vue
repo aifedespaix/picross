@@ -419,6 +419,7 @@ useSeoMeta({
             :tool="game.board.tool.value"
             :interactive="!game.won.value && status !== 'loading'"
             :highlight="game.hint.value"
+            :haptics="settings.haptics"
             allow-cross
             show-progress
             @stroke-start="

@@ -1,9 +1,12 @@
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGrid } from '@/domain/grid';
 import fr from '~~/i18n/locales/fr.json';
+import { vibrate } from '@/utils/haptics';
 import Board from './Board.vue';
+
+vi.mock('@/utils/haptics', () => ({ vibrate: vi.fn() }));
 
 const i18n = createI18n({ legacy: false, locale: 'fr', messages: { fr } } as never);
 
@@ -103,6 +106,52 @@ describe('Board', () => {
     grid.element.dispatchEvent(pointer('pointerup', 280, 280, touch(2)));
     expect(wrapper.emitted('strokeStart')).toBeUndefined();
     expect(wrapper.emitted('strokeCancel')).toBeUndefined();
+  });
+
+  describe('appui long en zoom (mode déplacement)', () => {
+    afterEach(() => vi.useRealTimers());
+    const touch = { pointerType: 'touch', pointerId: 1, button: 0 };
+    async function zoomedBoard() {
+      vi.useFakeTimers();
+      const wrapper = mountBoard();
+      const grid = wrapper.get('[role=grid]');
+      await grid.trigger('wheel', { ctrlKey: true, deltaY: -100 });
+      expect(wrapper.find('.board-frame.has-zoom').exists()).toBe(true);
+      return { wrapper, grid: grid.element };
+    }
+
+    it('un doigt immobile prend la grille, vibre et ne pose rien', async () => {
+      const { wrapper, grid } = await zoomedBoard();
+      grid.dispatchEvent(pointer('pointerdown', 150, 150, touch));
+      vi.advanceTimersByTime(500);
+      await wrapper.vm.$nextTick();
+      expect(vibrate).toHaveBeenCalledWith(20);
+      expect(wrapper.find('.grab-marker').exists()).toBe(true);
+      grid.dispatchEvent(pointer('pointermove', 300, 300, touch));
+      grid.dispatchEvent(pointer('pointerup', 300, 300, touch));
+      await wrapper.vm.$nextTick();
+      expect(wrapper.emitted('strokeStart')).toBeUndefined();
+      expect(wrapper.emitted('strokeMove')).toBeUndefined();
+      expect(wrapper.find('.grab-marker').exists()).toBe(false);
+    });
+
+    it('un doigt qui glisse aussitôt dessine', async () => {
+      const { wrapper, grid } = await zoomedBoard();
+      grid.dispatchEvent(pointer('pointerdown', 150, 150, touch));
+      grid.dispatchEvent(pointer('pointermove', 180, 150, touch));
+      vi.advanceTimersByTime(500);
+      expect(wrapper.emitted('strokeStart')?.[0]?.[0]).toEqual({ row: 1, col: 1 });
+      expect(wrapper.find('.grab-marker').exists()).toBe(false);
+    });
+
+    it('un toucher bref pose une case', async () => {
+      const { wrapper, grid } = await zoomedBoard();
+      grid.dispatchEvent(pointer('pointerdown', 150, 150, touch));
+      vi.advanceTimersByTime(200);
+      grid.dispatchEvent(pointer('pointerup', 150, 150, touch));
+      expect(wrapper.emitted('strokeStart')).toHaveLength(1);
+      expect(wrapper.emitted('strokeEnd')).toHaveLength(1);
+    });
   });
 
   it('le clic droit pose une croix, sauf si les croix sont désactivées', () => {

@@ -22,23 +22,29 @@ import {
   type Layout,
   type View,
 } from '@/domain/zoom';
+import { vibrate } from '@/utils/haptics';
 import ClueLine from './ClueLine.vue';
 import Icon from './Icon.vue';
 
-const props = defineProps<{
-  cells: Grid;
-  rowClues: number[][];
-  colClues: number[][];
-  tool: Tool;
-  /** `false` : affichage seul (grille résolue, aperçu…). */
-  interactive: boolean;
-  /** Autorise l'outil croix (désactivé dans l'éditeur). */
-  allowCross: boolean;
-  /** Grise les indices satisfaits (mode jeu uniquement). */
-  showProgress: boolean;
-  /** Ligne ou colonne mise en avant par un indice. */
-  highlight?: { axis: 'row' | 'col'; index: number } | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    cells: Grid;
+    rowClues: number[][];
+    colClues: number[][];
+    tool: Tool;
+    /** `false` : affichage seul (grille résolue, aperçu…). */
+    interactive: boolean;
+    /** Autorise l'outil croix (désactivé dans l'éditeur). */
+    allowCross: boolean;
+    /** Grise les indices satisfaits (mode jeu uniquement). */
+    showProgress: boolean;
+    /** Ligne ou colonne mise en avant par un indice. */
+    highlight?: { axis: 'row' | 'col'; index: number } | null;
+    /** Vibration à l'entrée du mode déplacement (réglage « vibrations »). Par défaut : oui. */
+    haptics?: boolean;
+  }>(),
+  { highlight: null, haptics: true },
+);
 
 const emit = defineEmits<{
   strokeStart: [pos: Pos, tool: Tool];
@@ -98,6 +104,8 @@ let pendingStart: { pos: Pos; tool: Tool } | null = null;
 let pendingTimer: ReturnType<typeof setTimeout> | undefined;
 function flushStart() {
   clearTimeout(pendingTimer);
+  clearTimeout(holdTimer);
+  holdFrom = null;
   if (!pendingStart) return;
   const { pos, tool } = pendingStart;
   pendingStart = null;
@@ -254,6 +262,43 @@ function onPanClick(event: MouseEvent) {
   event.stopPropagation();
 }
 
+// --- Appui long sur les cases (quand on a zoomé) : on « prend » la grille -----------
+// Au doigt, en zoom, le trait n'est plus lancé au bout de PINCH_GRACE_MS : il attend que le doigt
+// glisse ou se lève. S'il reste immobile HOLD_MS, on vibre, un repère s'affiche et le doigt déplace
+// la vue sans rien poser, jusqu'à ce qu'il se lève.
+const HOLD_MS = 400;
+/** Tremblement toléré (en px) avant de considérer que le doigt dessine. */
+const HOLD_SLOP = 10;
+let holdTimer: ReturnType<typeof setTimeout> | undefined;
+let holdFrom: { id: number; x: number; y: number } | null = null;
+/** Mode déplacement : position du doigt (relative au cadre) pour le repère, ou `null`. */
+const grab = ref<{ id: number; x: number; y: number } | null>(null);
+let grabLast = { x: 0, y: 0 };
+
+function enterGrab() {
+  const from = holdFrom;
+  holdFrom = null;
+  if (!from || !pendingStart) return;
+  pendingStart = null;
+  clearTimeout(pendingTimer);
+  dragging = false;
+  strokeFrom = strokeOrigin = null;
+  hover.value = null;
+  grabLast = { x: from.x, y: from.y };
+  grab.value = { id: from.id, ...relativeToFrame(from.x, from.y) };
+  if (props.haptics) vibrate(20);
+}
+function cancelHold() {
+  clearTimeout(holdTimer);
+  holdFrom = null;
+}
+function moveGrab(event: PointerEvent) {
+  const l = layout();
+  if (l) view.value = panBy(view.value, event.clientX - grabLast.x, event.clientY - grabLast.y, l);
+  grabLast = { x: event.clientX, y: event.clientY };
+  grab.value = { id: event.pointerId, ...relativeToFrame(event.clientX, event.clientY) };
+}
+
 // --- Mini-carte (quand on a zoomé) : la partie visible, qu'on déplace au doigt -----
 const MINIMAP_WIDTH = 36;
 const minimapSize = computed(() => {
@@ -327,6 +372,7 @@ watch(zoomed, (now) => {
 onBeforeUnmount(() => {
   clearTimeout(panHintTimer);
   clearTimeout(pendingTimer);
+  clearTimeout(holdTimer);
 });
 
 /** Indices lisibles par-dessus le plateau zoomé (voir `clueOverlay`). */
@@ -428,6 +474,8 @@ function onPointerDown(event: PointerEvent) {
       strokeFrom = strokeOrigin = null;
       emit('strokeCancel');
     }
+    cancelHold();
+    grab.value = null;
     hover.value = null;
     pinch = pinchState();
     return;
@@ -458,7 +506,14 @@ function onPointerDown(event: PointerEvent) {
   }
   pendingStart = { pos, tool };
   clearTimeout(pendingTimer);
-  pendingTimer = setTimeout(flushStart, PINCH_GRACE_MS);
+  cancelHold();
+  if (zoomed.value) {
+    // En zoom : rien n'est posé tant que le doigt n'a ni glissé ni été levé ; immobile, il prend la grille.
+    holdFrom = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    holdTimer = setTimeout(enterGrab, HOLD_MS);
+  } else {
+    pendingTimer = setTimeout(flushStart, PINCH_GRACE_MS);
+  }
 }
 
 function onPointerMove(event: PointerEvent) {
@@ -476,6 +531,17 @@ function onPointerMove(event: PointerEvent) {
       pinch = now;
     }
     return;
+  }
+  if (grab.value) {
+    if (grab.value.id === event.pointerId) moveGrab(event);
+    return;
+  }
+  if (
+    holdFrom?.id === event.pointerId &&
+    Math.hypot(event.clientX - holdFrom.x, event.clientY - holdFrom.y) > HOLD_SLOP
+  ) {
+    // Le doigt glisse avant l'appui long : c'est un trait, il commence maintenant.
+    flushStart();
   }
   if (!dragging || !strokeFrom || !strokeOrigin) {
     if (event.pointerType === 'mouse') hover.value = posFromEvent(event);
@@ -496,6 +562,7 @@ function onPointerMove(event: PointerEvent) {
 function endDrag(event?: PointerEvent) {
   if (event) pointers.delete(event.pointerId);
   if (pointers.size < 2) pinch = null;
+  if (grab.value && (!event || grab.value.id === event.pointerId)) grab.value = null;
   if (!dragging) return;
   dragging = false;
   strokeFrom = strokeOrigin = null;
@@ -579,7 +646,7 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
     <div
       ref="frameEl"
       class="board-frame"
-      :class="{ 'has-zoom': zoomed }"
+      :class="{ 'has-zoom': zoomed, 'is-grabbing': grab }"
       @pointerdown="onPanDown"
       @pointermove="onPanMove"
       @pointerup="onPanUp"
@@ -743,7 +810,16 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
           aria-hidden="true"
         />
       </template>
-      <p v-if="panHint" class="pan-hint" role="status">{{ t('game.panHint') }}</p>
+      <div
+        v-if="grab"
+        class="grab-marker"
+        :style="{ left: `${grab.x}px`, top: `${grab.y}px` }"
+        aria-hidden="true"
+      >
+        <Icon name="move" class="size-6" />
+      </div>
+      <p v-if="grab" class="pan-hint" role="status">{{ t('game.grabbing') }}</p>
+      <p v-else-if="panHint" class="pan-hint" role="status">{{ t('game.panHint') }}</p>
       <button
         v-if="zoomed"
         type="button"
@@ -866,6 +942,45 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
 .board-frame.has-zoom {
   overflow: hidden;
   touch-action: none; /* en zoom, glisser hors des cases déplace la vue, pas la page */
+}
+
+/* Mode déplacement (appui long) : cadre souligné et repère sous le doigt. */
+.board-frame.is-grabbing {
+  cursor: grabbing;
+}
+.board-frame.is-grabbing::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: 6px;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 3px var(--color-demon, #b91c1c);
+}
+.grab-marker {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  /* Décalé au-dessus du doigt pour rester visible. */
+  transform: translate(-50%, calc(-50% - 56px));
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: grab-pop 160ms ease-out;
+  @apply bg-ink/85 text-pearl shadow-lg ring-4 ring-demon/60 dark:bg-pearl/90 dark:text-ink;
+}
+@keyframes grab-pop {
+  from {
+    transform: translate(-50%, calc(-50% - 56px)) scale(0.4);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grab-marker {
+    animation: none;
+  }
 }
 
 .zoom-reset {

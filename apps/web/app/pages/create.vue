@@ -15,6 +15,7 @@ import Icon from '@/components/Icon.vue';
 import { useBoard } from '@/composables/useBoard';
 import { useFormErrors } from '@/composables/useFormErrors';
 import { countFilled, createGrid, resizeGrid, toBits, toSolution } from '@/domain/grid';
+import { useSettingsStore } from '@/stores/settings';
 
 const { t } = useI18n();
 const api = useApi();
@@ -91,6 +92,8 @@ function startOver() {
 
 definePageMeta({ middleware: 'auth' });
 useSeoMeta({ title: () => t('nav.create'), robots: 'noindex, nofollow' });
+
+const settings = useSettingsStore();
 </script>
 
 <template>
@@ -225,6 +228,7 @@ useSeoMeta({ title: () => t('nav.create'), robots: 'noindex, nofollow' });
         :interactive="!created"
         :allow-cross="false"
         :show-progress="false"
+        :haptics="settings.haptics"
         @stroke-start="(pos, tool) => board.begin(pos, tool)"
         @stroke-move="board.move"
         @stroke-end="board.end"
