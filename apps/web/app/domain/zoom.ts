@@ -61,6 +61,32 @@ export function panBy(view: View, dx: number, dy: number, layout: Layout): View 
   return clampView({ ...view, x: view.x + dx, y: view.y + dy }, layout);
 }
 
+/** Bande (px), au bord du cadre, où un tracé fait défiler la vue. */
+export const EDGE_ZONE = 48;
+/** Vitesse maximale du défilement au bord (px par image affichée). */
+export const EDGE_MAX_SPEED = 12;
+
+/**
+ * Défilement voulu quand on trace tout près du bord du cadre : plus on s'en approche, plus la vue
+ * défile vite, dans le sens qui révèle ce qu'il y a derrière. Nul hors des bandes de bord.
+ * `point` est relatif au cadre ; le résultat est à passer à `panBy` à chaque image.
+ */
+export function edgeScroll(
+  point: { x: number; y: number },
+  frame: { width: number; height: number },
+  zone = EDGE_ZONE,
+  max = EDGE_MAX_SPEED,
+): { x: number; y: number } {
+  const axis = (value: number, length: number) => {
+    const depth = Math.min(zone, length / 2); // cadre minuscule : les deux bandes ne se chevauchent pas
+    if (depth <= 0) return 0;
+    if (value < depth) return max * Math.min(1, (depth - value) / depth);
+    if (value > length - depth) return -max * Math.min(1, (value - (length - depth)) / depth);
+    return 0;
+  };
+  return { x: axis(point.x, frame.width) + 0, y: axis(point.y, frame.height) + 0 };
+}
+
 /** Bandes d'indices affichées par-dessus le plateau zoomé (à taille lisible, collées au bord). */
 export interface ClueOverlay {
   /** Taille d'une case à l'écran (px) et position de la grille dans le cadre. */

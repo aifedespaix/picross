@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { clampView, IDENTITY, MAX_SCALE, panBy, clueOverlay, zoomAt, type Layout } from './zoom';
+import {
+  clampView,
+  edgeScroll,
+  EDGE_MAX_SPEED,
+  EDGE_ZONE,
+  IDENTITY,
+  MAX_SCALE,
+  panBy,
+  clueOverlay,
+  zoomAt,
+  type Layout,
+} from './zoom';
 
 // Plateau 200×200 au repos, centré dans un cadre 300×400.
 const layout: Layout = {
@@ -54,5 +65,26 @@ describe('clueOverlay', () => {
     expect(far.gridX).toBe(10 - 200 + 120);
     expect(far.rows).not.toBeNull();
     expect(far.cols).toBeNull();
+  });
+});
+
+describe('edgeScroll', () => {
+  const frame = { width: 300, height: 400 };
+  it('au milieu du cadre, rien ne défile', () => {
+    expect(edgeScroll({ x: 150, y: 200 }, frame)).toEqual({ x: 0, y: 0 });
+  });
+  it('au bord gauche la vue file vers la droite, au bord bas vers le haut', () => {
+    expect(edgeScroll({ x: 0, y: 200 }, frame)).toEqual({ x: EDGE_MAX_SPEED, y: 0 });
+    expect(edgeScroll({ x: 150, y: 400 }, frame)).toEqual({ x: 0, y: -EDGE_MAX_SPEED });
+  });
+  it('plus on approche du bord, plus ça va vite ; au-delà du bord, plafonné', () => {
+    const slow = edgeScroll({ x: EDGE_ZONE * 0.75, y: 200 }, frame).x;
+    const fast = edgeScroll({ x: EDGE_ZONE * 0.25, y: 200 }, frame).x;
+    expect(fast).toBeGreaterThan(slow);
+    expect(slow).toBeGreaterThan(0);
+    expect(edgeScroll({ x: -500, y: 200 }, frame).x).toBe(EDGE_MAX_SPEED);
+  });
+  it('dans un coin, les deux axes défilent', () => {
+    expect(edgeScroll({ x: 300, y: 0 }, frame)).toEqual({ x: -EDGE_MAX_SPEED, y: EDGE_MAX_SPEED });
   });
 });

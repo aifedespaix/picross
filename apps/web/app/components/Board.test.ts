@@ -108,7 +108,7 @@ describe('Board', () => {
     expect(wrapper.emitted('strokeCancel')).toBeUndefined();
   });
 
-  describe('appui long en zoom (mode déplacement)', () => {
+  describe('en zoom : glisser déplace, appui long dessine', () => {
     afterEach(() => vi.useRealTimers());
     const touch = { pointerType: 'touch', pointerId: 1, button: 0 };
     async function zoomedBoard() {
@@ -117,31 +117,50 @@ describe('Board', () => {
       const grid = wrapper.get('[role=grid]');
       await grid.trigger('wheel', { ctrlKey: true, deltaY: -100 });
       expect(wrapper.find('.board-frame.has-zoom').exists()).toBe(true);
+      // Mise en page simulée : plateau et cadre de 400×400 px (zoomé, il déborde du cadre).
+      for (const selector of ['.board', '.board-frame']) {
+        const element = wrapper.get(selector).element;
+        for (const key of ['offsetWidth', 'offsetHeight', 'clientWidth', 'clientHeight']) {
+          Object.defineProperty(element, key, { value: 400, configurable: true });
+        }
+      }
       return { wrapper, grid: grid.element };
     }
+    const boardStyle = (wrapper: Awaited<ReturnType<typeof zoomedBoard>>['wrapper']) =>
+      wrapper.get('.board').attributes('style');
 
-    it('un doigt immobile prend la grille, vibre et ne pose rien', async () => {
+    it('un doigt qui glisse aussitôt déplace la vue sans rien dessiner', async () => {
       const { wrapper, grid } = await zoomedBoard();
+      const before = boardStyle(wrapper);
+      grid.dispatchEvent(pointer('pointerdown', 150, 150, touch));
+      grid.dispatchEvent(pointer('pointermove', 120, 150, touch));
+      grid.dispatchEvent(pointer('pointermove', 80, 150, touch));
+      vi.advanceTimersByTime(500);
+      grid.dispatchEvent(pointer('pointerup', 80, 150, touch));
+      await wrapper.vm.$nextTick();
+      expect(wrapper.emitted('strokeStart')).toBeUndefined();
+      expect(wrapper.emitted('strokeMove')).toBeUndefined();
+      expect(wrapper.find('.paint-marker').exists()).toBe(false);
+      expect(vibrate).not.toHaveBeenCalled();
+      expect(boardStyle(wrapper)).not.toBe(before);
+    });
+
+    it('un doigt immobile passe en mode dessin : vibre, pose une case, puis trace en glissant', async () => {
+      const { wrapper, grid } = await zoomedBoard();
+      const before = boardStyle(wrapper);
       grid.dispatchEvent(pointer('pointerdown', 150, 150, touch));
       vi.advanceTimersByTime(500);
       await wrapper.vm.$nextTick();
       expect(vibrate).toHaveBeenCalledWith(20);
-      expect(wrapper.find('.grab-marker').exists()).toBe(true);
-      grid.dispatchEvent(pointer('pointermove', 300, 300, touch));
-      grid.dispatchEvent(pointer('pointerup', 300, 300, touch));
+      expect(wrapper.find('.paint-marker').exists()).toBe(true);
+      expect(wrapper.emitted('strokeStart')).toHaveLength(1);
+      grid.dispatchEvent(pointer('pointermove', 300, 150, touch));
+      grid.dispatchEvent(pointer('pointerup', 300, 150, touch));
       await wrapper.vm.$nextTick();
-      expect(wrapper.emitted('strokeStart')).toBeUndefined();
-      expect(wrapper.emitted('strokeMove')).toBeUndefined();
-      expect(wrapper.find('.grab-marker').exists()).toBe(false);
-    });
-
-    it('un doigt qui glisse aussitôt dessine', async () => {
-      const { wrapper, grid } = await zoomedBoard();
-      grid.dispatchEvent(pointer('pointerdown', 150, 150, touch));
-      grid.dispatchEvent(pointer('pointermove', 180, 150, touch));
-      vi.advanceTimersByTime(500);
-      expect(wrapper.emitted('strokeStart')?.[0]?.[0]).toEqual({ row: 1, col: 1 });
-      expect(wrapper.find('.grab-marker').exists()).toBe(false);
+      expect(wrapper.emitted('strokeMove')?.length).toBeGreaterThan(0);
+      expect(wrapper.emitted('strokeEnd')).toHaveLength(1);
+      expect(wrapper.find('.paint-marker').exists()).toBe(false);
+      expect(boardStyle(wrapper)).toBe(before); // la vue n'a pas bougé : on dessinait
     });
 
     it('un toucher bref pose une case', async () => {
@@ -151,6 +170,19 @@ describe('Board', () => {
       grid.dispatchEvent(pointer('pointerup', 150, 150, touch));
       expect(wrapper.emitted('strokeStart')).toHaveLength(1);
       expect(wrapper.emitted('strokeEnd')).toHaveLength(1);
+    });
+
+    it('un trait au bord du cadre fait défiler la vue', async () => {
+      const { wrapper, grid } = await zoomedBoard();
+      const before = boardStyle(wrapper);
+      grid.dispatchEvent(pointer('pointerdown', 150, 150, touch));
+      vi.advanceTimersByTime(500);
+      // Le doigt va au bord droit du cadre et y reste immobile : la vue défile seule.
+      grid.dispatchEvent(pointer('pointermove', 399, 150, touch));
+      vi.advanceTimersByTime(500);
+      await wrapper.vm.$nextTick();
+      expect(boardStyle(wrapper)).not.toBe(before);
+      grid.dispatchEvent(pointer('pointerup', 399, 150, touch));
     });
   });
 

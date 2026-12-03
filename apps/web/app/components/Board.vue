@@ -16,6 +16,7 @@ import {
   IDENTITY,
   MAX_SCALE,
   MIN_SCALE,
+  edgeScroll,
   panBy,
   clueOverlay,
   zoomAt,
@@ -262,41 +263,76 @@ function onPanClick(event: MouseEvent) {
   event.stopPropagation();
 }
 
-// --- Appui long sur les cases (quand on a zoomé) : on « prend » la grille -----------
-// Au doigt, en zoom, le trait n'est plus lancé au bout de PINCH_GRACE_MS : il attend que le doigt
-// glisse ou se lève. S'il reste immobile HOLD_MS, on vibre, un repère s'affiche et le doigt déplace
-// la vue sans rien poser, jusqu'à ce qu'il se lève.
+// --- Sur les cases, quand on a zoomé : glisser déplace, rester appuyé dessine -----------
+// Au doigt, en zoom, rien n'est posé tout de suite. Si le doigt glisse (plus de HOLD_SLOP), c'est un
+// déplacement de la vue. S'il reste immobile HOLD_MS, on vibre, un repère s'affiche et le trait
+// commence (une case, puis des lignes en glissant) jusqu'à ce que le doigt se lève. Si le doigt
+// reste appuyé sur la grille puis lève sans bouger : une case est posée.
 const HOLD_MS = 400;
-/** Tremblement toléré (en px) avant de considérer que le doigt dessine. */
+/** Tremblement toléré (en px) avant de considérer que le doigt déplace la vue. */
 const HOLD_SLOP = 10;
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
 let holdFrom: { id: number; x: number; y: number } | null = null;
-/** Mode déplacement : position du doigt (relative au cadre) pour le repère, ou `null`. */
-const grab = ref<{ id: number; x: number; y: number } | null>(null);
-let grabLast = { x: 0, y: 0 };
+/** Mode dessin (appui long) : position du doigt (relative au cadre) pour le repère, ou `null`. */
+const paint = ref<{ id: number; x: number; y: number } | null>(null);
+/** Glissé qui déplace la vue (doigt posé sur les cases, avant tout appui long). */
+let swipe: { id: number; x: number; y: number } | null = null;
 
-function enterGrab() {
+function enterPaint() {
   const from = holdFrom;
-  holdFrom = null;
   if (!from || !pendingStart) return;
-  pendingStart = null;
-  clearTimeout(pendingTimer);
-  dragging = false;
-  strokeFrom = strokeOrigin = null;
-  hover.value = null;
-  grabLast = { x: from.x, y: from.y };
-  grab.value = { id: from.id, ...relativeToFrame(from.x, from.y) };
+  flushStart(); // la première case est posée maintenant ; les suivantes viennent en glissant
+  paint.value = { id: from.id, ...relativeToFrame(from.x, from.y) };
   if (props.haptics) vibrate(20);
 }
 function cancelHold() {
   clearTimeout(holdTimer);
   holdFrom = null;
 }
-function moveGrab(event: PointerEvent) {
+/** Le doigt a glissé avant l'appui long : on abandonne le trait et la vue suit le doigt. */
+function startSwipe(event: PointerEvent, from: { x: number; y: number }) {
+  cancelHold();
+  clearTimeout(pendingTimer);
+  pendingStart = null;
+  dragging = false;
+  strokeFrom = strokeOrigin = null;
+  hover.value = null;
+  swipe = { id: event.pointerId, x: from.x, y: from.y };
+  moveSwipe(event);
+}
+function moveSwipe(event: PointerEvent) {
+  if (!swipe) return;
   const l = layout();
-  if (l) view.value = panBy(view.value, event.clientX - grabLast.x, event.clientY - grabLast.y, l);
-  grabLast = { x: event.clientX, y: event.clientY };
-  grab.value = { id: event.pointerId, ...relativeToFrame(event.clientX, event.clientY) };
+  if (l) view.value = panBy(view.value, event.clientX - swipe.x, event.clientY - swipe.y, l);
+  swipe.x = event.clientX;
+  swipe.y = event.clientY;
+}
+
+// Tracé près d'un bord (doigt ou souris) : la vue défile tant qu'il reste de la place, et le trait
+// suit ce qui passe sous le doigt immobile.
+let lastClient = { x: 0, y: 0 };
+let edgeFrame = 0;
+function edgeLoop() {
+  edgeFrame = 0;
+  if (!dragging || !zoomed.value) return;
+  if (!pendingStart) {
+    const l = layout();
+    if (l) {
+      continueStroke(lastClient.x, lastClient.y);
+      const speed = edgeScroll(relativeToFrame(lastClient.x, lastClient.y), l.frame);
+      if (speed.x !== 0 || speed.y !== 0) view.value = panBy(view.value, speed.x, speed.y, l);
+    }
+  }
+  edgeFrame = requestAnimationFrame(edgeLoop);
+}
+function startEdgeLoop() {
+  if (!edgeFrame && typeof requestAnimationFrame === 'function') {
+    edgeFrame = requestAnimationFrame(edgeLoop);
+  }
+}
+function stopEdgeLoop() {
+  if (edgeFrame) cancelAnimationFrame(edgeFrame);
+  edgeFrame = 0;
 }
 
 // --- Mini-carte (quand on a zoomé) : la partie visible, qu'on déplace au doigt -----
@@ -373,6 +409,7 @@ onBeforeUnmount(() => {
   clearTimeout(panHintTimer);
   clearTimeout(pendingTimer);
   clearTimeout(holdTimer);
+  stopEdgeLoop();
 });
 
 /** Indices lisibles par-dessus le plateau zoomé (voir `clueOverlay`). */
@@ -432,13 +469,16 @@ function onWheel(event: WheelEvent) {
 
 /** Position du pointeur en cases, non arrondie (2.5 = milieu de la troisième case). */
 function fracFromEvent(event: PointerEvent): FracPos | null {
+  return fracFromClient(event.clientX, event.clientY);
+}
+function fracFromClient(clientX: number, clientY: number): FracPos | null {
   const rect = gridEl.value?.getBoundingClientRect();
   if (!rect || !rect.width || !rect.height) return null;
   // Calcul par coordonnées : fonctionne aussi pendant un glissé tactile (où le doigt reste
   // « capturé » par la première case) et ne dépend d'aucun gestionnaire par case.
   return {
-    col: ((event.clientX - rect.left) / rect.width) * width.value,
-    row: ((event.clientY - rect.top) / rect.height) * height.value,
+    col: ((clientX - rect.left) / rect.width) * width.value,
+    row: ((clientY - rect.top) / rect.height) * height.value,
   };
 }
 
@@ -475,7 +515,8 @@ function onPointerDown(event: PointerEvent) {
       emit('strokeCancel');
     }
     cancelHold();
-    grab.value = null;
+    swipe = null;
+    paint.value = null;
     hover.value = null;
     pinch = pinchState();
     return;
@@ -500,6 +541,8 @@ function onPointerDown(event: PointerEvent) {
   lastTouched = pos;
   // Au doigt, la case est cachée : on éclaire sa ligne et sa colonne (et leurs indices).
   if (!mouseDrag) hover.value = pos;
+  lastClient = { x: event.clientX, y: event.clientY };
+  if (zoomed.value) startEdgeLoop();
   if (mouseDrag) {
     emit('strokeStart', pos, tool);
     return;
@@ -508,9 +551,9 @@ function onPointerDown(event: PointerEvent) {
   clearTimeout(pendingTimer);
   cancelHold();
   if (zoomed.value) {
-    // En zoom : rien n'est posé tant que le doigt n'a ni glissé ni été levé ; immobile, il prend la grille.
+    // En zoom : rien n'est posé tant que le doigt n'a ni glissé ni été levé ; immobile, il dessine.
     holdFrom = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    holdTimer = setTimeout(enterGrab, HOLD_MS);
+    holdTimer = setTimeout(enterPaint, HOLD_MS);
   } else {
     pendingTimer = setTimeout(flushStart, PINCH_GRACE_MS);
   }
@@ -532,22 +575,33 @@ function onPointerMove(event: PointerEvent) {
     }
     return;
   }
-  if (grab.value) {
-    if (grab.value.id === event.pointerId) moveGrab(event);
+  if (swipe) {
+    if (swipe.id === event.pointerId) moveSwipe(event);
     return;
   }
   if (
     holdFrom?.id === event.pointerId &&
     Math.hypot(event.clientX - holdFrom.x, event.clientY - holdFrom.y) > HOLD_SLOP
   ) {
-    // Le doigt glisse avant l'appui long : c'est un trait, il commence maintenant.
-    flushStart();
+    // Le doigt glisse avant l'appui long : on déplace la vue, rien n'est dessiné.
+    startSwipe(event, holdFrom);
+    return;
+  }
+  if (paint.value?.id === event.pointerId) {
+    paint.value = { id: event.pointerId, ...relativeToFrame(event.clientX, event.clientY) };
   }
   if (!dragging || !strokeFrom || !strokeOrigin) {
     if (event.pointerType === 'mouse') hover.value = posFromEvent(event);
     return;
   }
-  const frac = fracFromEvent(event);
+  lastClient = { x: event.clientX, y: event.clientY };
+  continueStroke(event.clientX, event.clientY);
+}
+
+/** Prolonge le trait vers la case qui est sous ce point de l'écran (le doigt ou la vue ont pu bouger). */
+function continueStroke(clientX: number, clientY: number) {
+  if (!dragging || !strokeFrom || !strokeOrigin) return;
+  const frac = fracFromClient(clientX, clientY);
   if (!frac) return;
   strokeDir ??= strokeAxis(strokeFrom, frac, AXIS_THRESHOLD[mouseDrag ? 'mouse' : 'touch']);
   const pos = projectOnAxis(strokeOrigin, frac, strokeDir, width.value, height.value);
@@ -562,8 +616,10 @@ function onPointerMove(event: PointerEvent) {
 function endDrag(event?: PointerEvent) {
   if (event) pointers.delete(event.pointerId);
   if (pointers.size < 2) pinch = null;
-  if (grab.value && (!event || grab.value.id === event.pointerId)) grab.value = null;
+  if (paint.value && (!event || paint.value.id === event.pointerId)) paint.value = null;
+  if (swipe && (!event || swipe.id === event.pointerId)) swipe = null;
   if (!dragging) return;
+  stopEdgeLoop();
   dragging = false;
   strokeFrom = strokeOrigin = null;
   if (!mouseDrag) hover.value = null;
@@ -646,7 +702,7 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
     <div
       ref="frameEl"
       class="board-frame"
-      :class="{ 'has-zoom': zoomed, 'is-grabbing': grab }"
+      :class="{ 'has-zoom': zoomed, 'is-painting': paint }"
       @pointerdown="onPanDown"
       @pointermove="onPanMove"
       @pointerup="onPanUp"
@@ -811,14 +867,14 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
         />
       </template>
       <div
-        v-if="grab"
-        class="grab-marker"
-        :style="{ left: `${grab.x}px`, top: `${grab.y}px` }"
+        v-if="paint"
+        class="paint-marker"
+        :style="{ left: `${paint.x}px`, top: `${paint.y}px` }"
         aria-hidden="true"
       >
-        <Icon name="move" class="size-6" />
+        <Icon name="pencil" class="size-6" />
       </div>
-      <p v-if="grab" class="pan-hint" role="status">{{ t('game.grabbing') }}</p>
+      <p v-if="paint" class="pan-hint" role="status">{{ t('game.painting') }}</p>
       <p v-else-if="panHint" class="pan-hint" role="status">{{ t('game.panHint') }}</p>
       <button
         v-if="zoomed"
@@ -944,11 +1000,11 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
   touch-action: none; /* en zoom, glisser hors des cases déplace la vue, pas la page */
 }
 
-/* Mode déplacement (appui long) : cadre souligné et repère sous le doigt. */
-.board-frame.is-grabbing {
-  cursor: grabbing;
+/* Mode dessin (appui long) : cadre souligné et repère sous le doigt. */
+.board-frame.is-painting {
+  cursor: crosshair;
 }
-.board-frame.is-grabbing::after {
+.board-frame.is-painting::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -957,7 +1013,7 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
   pointer-events: none;
   box-shadow: inset 0 0 0 3px var(--color-demon, #b91c1c);
 }
-.grab-marker {
+.paint-marker {
   position: absolute;
   z-index: 6;
   display: grid;
@@ -968,17 +1024,17 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
   transform: translate(-50%, calc(-50% - 56px));
   border-radius: 9999px;
   pointer-events: none;
-  animation: grab-pop 160ms ease-out;
+  animation: paint-pop 160ms ease-out;
   @apply bg-ink/85 text-pearl shadow-lg ring-4 ring-demon/60 dark:bg-pearl/90 dark:text-ink;
 }
-@keyframes grab-pop {
+@keyframes paint-pop {
   from {
     transform: translate(-50%, calc(-50% - 56px)) scale(0.4);
     opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .grab-marker {
+  .paint-marker {
     animation: none;
   }
 }
