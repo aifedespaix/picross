@@ -1,7 +1,9 @@
 import { STARTER_PUZZLES } from '@picross/shared';
 import {
   buildJourney,
+  completion,
   currentStep,
+  nextTarget,
   stepViews,
   totals,
   type Chapter,
@@ -27,6 +29,10 @@ export function useJourney() {
   const views = computed(() => stepViews(getChapters(), progress.value));
   const current = computed(() => currentStep(views.value));
   const summary = computed(() => totals(getChapters(), progress.value));
+  /** Où en est le joueur (chemin, branches laissées de côté, étoiles manquantes, parfait). */
+  const status = computed(() => completion(getChapters(), progress.value));
+  /** Grille à proposer ensuite : la suite du chemin, puis ce qu'il reste à finir. */
+  const target = computed(() => nextTarget(views.value, getChapters(), progress.value));
 
   function load() {
     progress.value = loadProgress();
@@ -50,6 +56,8 @@ export function useJourney() {
     views,
     current,
     summary,
+    status,
+    target,
     load,
     complete,
     reset,

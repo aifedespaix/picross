@@ -5,8 +5,8 @@ import { rateDifficulty, solveByLogic } from './solver.ts';
 import { STARTER_PUZZLES, starterBits } from './starters.ts';
 
 describe('grilles livrées', () => {
-  it('en propose une centaine, aux identifiants uniques', () => {
-    expect(STARTER_PUZZLES.length).toBeGreaterThanOrEqual(100);
+  it('en propose plus de cent cinquante, aux identifiants uniques', () => {
+    expect(STARTER_PUZZLES.length).toBeGreaterThanOrEqual(150);
     const slugs = STARTER_PUZZLES.map((p) => p.slug);
     expect(new Set(slugs).size).toBe(slugs.length);
     for (const puzzle of STARTER_PUZZLES) {

@@ -1,4 +1,5 @@
 import {
+  DIFFICULTIES,
   fromBits,
   rateDifficulty,
   starterBits,
@@ -17,6 +18,8 @@ export interface Level {
   /** Nombre de cases pleines de la solution. */
   filled: number;
   difficulty: Difficulty;
+  /** Score de difficulté continu (0–100) : c'est lui qui ordonne le parcours. */
+  score: number;
 }
 
 /**
@@ -33,6 +36,9 @@ export interface Chapter {
   /** Clé de traduction (`journey.chapters.<id>`). */
   id: string;
   steps: Step[];
+  /** Difficulté de la première et de la dernière grille du groupe (le chapitre « monte »). */
+  from: Difficulty;
+  to: Difficulty;
 }
 
 export const CHAPTER_IDS = [
@@ -40,8 +46,11 @@ export const CHAPTER_IDS = [
   'whisper',
   'eyes',
   'pack',
+  'hollow',
   'threshold',
+  'ritual',
   'bite',
+  'abyss',
   'demon',
 ] as const;
 
@@ -50,6 +59,7 @@ const FORK_EVERY = 3;
 
 function toLevel(puzzle: StarterPuzzle): Level {
   const bits = starterBits(puzzle.rows);
+  const rating = rateDifficulty(fromBits(bits));
   return {
     slug: puzzle.slug,
     names: { fr: puzzle.fr, en: puzzle.en },
@@ -57,13 +67,14 @@ function toLevel(puzzle: StarterPuzzle): Level {
     width: bits[0]?.length ?? 0,
     height: bits.length,
     filled: bits.flat().filter(Boolean).length,
-    difficulty: rateDifficulty(fromBits(bits)).level,
+    difficulty: rating.level,
+    score: rating.score,
   };
 }
 
 /**
- * Découpe les grilles (triées de la plus facile à la plus difficile : taille, puis nombre de cases)
- * en chapitres. Dans chaque chapitre : des grilles, une bifurcation toutes les trois étapes, et la
+ * Découpe les grilles (triées de la plus facile à la plus difficile selon leur score de difficulté,
+ * cf. `scoreDifficulty`, puis taille) en chapitres de même longueur. Dans chaque chapitre : des grilles, une bifurcation toutes les trois étapes, et la
  * plus grosse grille en boss final. Entièrement déterministe.
  */
 export function buildJourney(
@@ -74,6 +85,7 @@ export function buildJourney(
     .map(toLevel)
     .sort(
       (a, b) =>
+        a.score - b.score ||
         a.width * a.height - b.width * b.height ||
         a.filled - b.filled ||
         (a.slug < b.slug ? -1 : 1),
@@ -83,7 +95,9 @@ export function buildJourney(
   chapterIds.forEach((id, index) => {
     const chunk = levels.slice(index * per, (index + 1) * per);
     if (chunk.length === 0) return;
+    const from = chunk[0]!.difficulty;
     const boss = chunk.pop()!;
+    const to = boss.difficulty;
     const steps: Step[] = [];
     while (chunk.length > 0) {
       const wantsFork = (steps.length + 1) % FORK_EVERY === 0 && chunk.length >= 2;
@@ -91,7 +105,7 @@ export function buildJourney(
       else steps.push({ kind: 'level', levels: [chunk.shift()!] });
     }
     steps.push({ kind: 'boss', levels: [boss] });
-    chapters.push({ index, id, steps });
+    chapters.push({ index, id, steps, from, to });
   });
   return chapters;
 }
@@ -186,6 +200,10 @@ export interface Totals {
   total: number;
 }
 
+export function difficultyRank(level: Difficulty): number {
+  return DIFFICULTIES.indexOf(level);
+}
+
 export function totals(chapters: readonly Chapter[], progress: Progress): Totals {
   const levels = allSteps(chapters).flatMap((step) => step.levels);
   return {
@@ -199,3 +217,58 @@ export function totals(chapters: readonly Chapter[], progress: Progress): Totals
 /** Chapitre terminé : son boss est franchi. */
 export const chapterDone = (chapter: Chapter, progress: Progress): boolean =>
   isCleared(chapter.steps.at(-1)!, progress);
+
+// --- Fin du parcours -------------------------------------------------------------
+
+/**
+ * Où en est le joueur, une fois la dernière étape franchie :
+ * - `path` : le chemin n'est pas fini ;
+ * - `branches` : le chemin est fini, mais il reste des branches de bifurcation jamais jouées ;
+ * - `stars` : toutes les grilles sont résolues, mais certaines n'ont pas leurs trois étoiles ;
+ * - `perfect` : tout est résolu, trois étoiles partout.
+ */
+export type Phase = 'path' | 'branches' | 'stars' | 'perfect';
+
+export interface Completion {
+  phase: Phase;
+  /** Branches de bifurcation jamais jouées (le chemin se franchit sans elles). */
+  skipped: Level[];
+  /** Grilles résolues sans leurs trois étoiles. */
+  improvable: Level[];
+}
+
+export function completion(chapters: readonly Chapter[], progress: Progress): Completion {
+  const steps = allSteps(chapters);
+  const levels = steps.flatMap((step) => step.levels);
+  const skipped = steps
+    .filter((step) => isCleared(step, progress))
+    .flatMap((step) => step.levels.filter((level) => !progress[level.slug]));
+  const improvable = levels.filter((level) => (progress[level.slug]?.stars ?? 3) < 3);
+  const pathDone = steps.every((step) => isCleared(step, progress));
+  const phase: Phase = !pathDone
+    ? 'path'
+    : skipped.length > 0
+      ? 'branches'
+      : improvable.length > 0
+        ? 'stars'
+        : 'perfect';
+  return { phase, skipped, improvable };
+}
+
+/**
+ * Prochaine grille à proposer : la suite du chemin, puis les branches laissées de côté, puis celles
+ * dont il manque des étoiles (les moins réussies d'abord). `undefined` quand tout est parfait.
+ */
+export function nextTarget(
+  views: readonly StepView[],
+  chapters: readonly Chapter[],
+  progress: Progress,
+): Level | undefined {
+  const step = currentStep(views);
+  if (step) return firstToPlay(step, progress);
+  const { skipped, improvable } = completion(chapters, progress);
+  return (
+    skipped[0] ??
+    [...improvable].sort((a, b) => progress[a.slug]!.stars - progress[b.slug]!.stars)[0]
+  );
+}

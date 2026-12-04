@@ -4,10 +4,12 @@ import {
   allSteps,
   buildJourney,
   chapterDone,
+  completion,
   currentStep,
   findStep,
   firstToPlay,
   levelStatus,
+  nextTarget,
   starsFor,
   stepViews,
   totals,
@@ -42,12 +44,24 @@ describe('buildJourney', () => {
     expect(forks.every((s) => s.levels.length === 2)).toBe(true);
   });
 
-  it('va du plus petit au plus grand', () => {
-    const areas = chapters.map((c) => {
-      const levels = c.steps.flatMap((s) => s.levels);
-      return Math.max(...levels.map((l) => l.width * l.height));
-    });
-    expect(areas).toEqual([...areas].sort((a, b) => a - b));
+  it('va du plus facile au plus difficile, d’après le score de difficulté', () => {
+    const scores = allSteps(chapters).flatMap((step) => step.levels.map((l) => l.score));
+    // Dans un chapitre, une bifurcation range ses deux grilles dans l'ordre de la liste triée.
+    const sorted = [...scores].sort((a, b) => a - b);
+    const maxes = chapters.map((c) =>
+      Math.max(...c.steps.flatMap((s) => s.levels.map((l) => l.score))),
+    );
+    expect(maxes).toEqual([...maxes].sort((a, b) => a - b));
+    expect(scores[0]).toBe(sorted[0]);
+    expect(scores.at(-1)).toBe(sorted.at(-1));
+  });
+
+  it('propose dix chapitres de taille comparable, dont la difficulté monte', () => {
+    expect(chapters).toHaveLength(10);
+    const sizes = chapters.map((c) => allSteps([c]).reduce((n, s) => n + s.levels.length, 0));
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(chapters.length);
+    expect(chapters[0]!.from).toBe('easy');
+    expect(chapters.at(-1)!.to).not.toBe('easy');
   });
 });
 
@@ -96,6 +110,49 @@ describe('progression', () => {
 
   it('attribue les étoiles selon les erreurs', () => {
     expect([0, 1, 2, 3, 20].map(starsFor)).toEqual([3, 2, 2, 1, 1]);
+  });
+});
+
+describe('fin du parcours', () => {
+  const all = allSteps(chapters);
+  /** Chemin franchi en jouant une seule branche des bifurcations. */
+  const pathOnly = (stars: 1 | 2 | 3 = 3): Progress =>
+    Object.fromEntries(all.map((s) => [s.levels[0].slug, { stars, time: 1 }]));
+
+  it('chemin en cours : la suite du chemin est proposée', () => {
+    const views = stepViews(chapters, {});
+    expect(completion(chapters, {}).phase).toBe('path');
+    expect(nextTarget(views, chapters, {})).toBe(all[0]!.levels[0]);
+  });
+
+  it('chemin franchi mais branches jamais jouées : on le dit, on les propose', () => {
+    const progress = pathOnly();
+    const status = completion(chapters, progress);
+    const forks = all.filter((s) => s.kind === 'fork');
+    expect(status.phase).toBe('branches');
+    expect(status.skipped).toEqual(forks.map((s) => s.levels[1]));
+    expect(nextTarget(stepViews(chapters, progress), chapters, progress)).toBe(status.skipped[0]);
+  });
+
+  it('toutes les grilles résolues mais des étoiles manquantes : on propose la moins réussie', () => {
+    const progress: Progress = Object.fromEntries(
+      all.flatMap((s) => s.levels).map((l) => [l.slug, { stars: 3 as const, time: 1 }]),
+    );
+    const [first, second] = [all[1]!.levels[0], all[2]!.levels[0]];
+    progress[first.slug] = { stars: 2, time: 1 };
+    progress[second.slug] = { stars: 1, time: 1 };
+    const status = completion(chapters, progress);
+    expect(status.phase).toBe('stars');
+    expect(status.improvable).toEqual([first, second]);
+    expect(nextTarget(stepViews(chapters, progress), chapters, progress)).toBe(second);
+  });
+
+  it('tout à trois étoiles : parcours parfait, plus rien à proposer', () => {
+    const progress: Progress = Object.fromEntries(
+      all.flatMap((s) => s.levels).map((l) => [l.slug, result]),
+    );
+    expect(completion(chapters, progress).phase).toBe('perfect');
+    expect(nextTarget(stepViews(chapters, progress), chapters, progress)).toBeUndefined();
   });
 });
 

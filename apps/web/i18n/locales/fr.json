@@ -243,7 +243,7 @@
     },
     "journey": {
       "title": "Parcours — picross à difficulté progressive",
-      "description": "Résolvez plus de 100 grilles de picross dans l’ordre : chapitres, bifurcations, boss et étoiles. Gratuit, sans inscription."
+      "description": "Résolvez plus de 150 grilles de picross dans l’ordre : chapitres, bifurcations, boss et étoiles. Gratuit, sans inscription."
     }
   },
   "home": {
@@ -273,7 +273,7 @@
     "features": [
       {
         "title": "Des grilles pour tous",
-        "text": "De 3 × 3 pour s’échauffer jusqu’à 15 × 15 pour les experts : plus de 100 grilles de départ, de la plus simple à la plus retorse, et celles de la communauté."
+        "text": "De 3 × 3 pour s’échauffer jusqu’à 15 × 15 pour les experts : plus de 150 grilles de départ, de la plus simple à la plus retorse, et celles de la communauté."
       },
       {
         "title": "Un éditeur intégré",
@@ -352,8 +352,6 @@
       "open": "à jouer",
       "done": "résolu"
     },
-    "finaleTitle": "Le chemin est terminé.",
-    "finaleText": "{stars} étoiles sur {max}. Il en reste à gagner : rejouez les grilles sans la moindre erreur.",
     "reset": "Réinitialiser ma progression",
     "resetText": "Vos étoiles et vos grilles résolues seront effacées de cet appareil.",
     "resetConfirm": "Tout effacer",
@@ -378,17 +376,48 @@
         "title": "La Meute",
         "text": "Ils sont plusieurs. Ne vous trompez pas."
       },
+      "hollow": {
+        "title": "Le Creux",
+        "text": "Le silence a un fond. Il résonne."
+      },
       "threshold": {
         "title": "Le Seuil",
         "text": "La dernière porte avant le fond."
+      },
+      "ritual": {
+        "title": "Le Rituel",
+        "text": "Les motifs se répètent. Pas par hasard."
       },
       "bite": {
         "title": "La Morsure",
         "text": "Chaque erreur laisse une trace."
       },
+      "abyss": {
+        "title": "L’Abîme",
+        "text": "Plus rien ne répond. Sauf lui."
+      },
       "demon": {
         "title": "Le Démon",
         "text": "Il vous attendait. Parfait, ou presque."
+      }
+    },
+    "chapterRange": "{from} → {to}",
+    "finaleTitle": "Le chemin est terminé.",
+    "finaleText": "Le démon est tombé… mais il en reste à découvrir.",
+    "phase": {
+      "branches": {
+        "title": "Chemin terminé !",
+        "text": "Il reste {n} grille(s) sur les bifurcations : le chemin se passait d’elles, pas votre collection. | Il reste {n} grilles sur les bifurcations : le chemin se passait d’elles, pas votre collection.",
+        "button": "Jouer une branche restante"
+      },
+      "stars": {
+        "title": "Toutes les grilles sont résolues !",
+        "text": "Il manque des étoiles sur {n} grille(s) : rejouez-les sans erreur ni indice. | Il manque des étoiles sur {n} grilles : rejouez-les sans erreur ni indice.",
+        "button": "Gagner des étoiles"
+      },
+      "perfect": {
+        "title": "Parcours parfait.",
+        "text": "{stars} étoiles sur {max} : chaque grille résolue, sans une seule faute. Le démon vous salue."
       }
     }
   },

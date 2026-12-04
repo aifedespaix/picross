@@ -1,5 +1,5 @@
 /**
- * Musiques de fond : sept boucles, une par chapitre du parcours, de la plus pure (« L'Éveil ») à la plus
+ * Musiques de fond : sept boucles pour les dix chapitres du parcours (trois en partagent une), de la plus pure (« L'Éveil ») à la plus
  * sombre (« Le Démon »). Composées en code (`tools/music/`), jamais d'IA, et pensées pour durer : pas de
  * mélodie qui s'impose, une pulsation qui n'apparaît qu'à mesure que le démon s'approche.
  */
@@ -24,9 +24,19 @@ export type MusicTrack = (typeof MUSIC_VARIANTS)[MusicFamily][number];
 export const MUSIC_FAMILIES = Object.keys(MUSIC_VARIANTS) as MusicFamily[];
 export const MUSIC_TRACKS = MUSIC_FAMILIES.flatMap((family) => [...MUSIC_VARIANTS[family]]);
 
-/** Les identifiants de chapitre sont ceux des familles : le chapitre « eyes » joue la famille « eyes ». */
+/**
+ * Les identifiants de chapitre sont ceux des familles : le chapitre « eyes » joue la famille « eyes ».
+ * Les chapitres intercalaires n'ont pas leur boucle : ils empruntent celle du chapitre voisin le plus proche.
+ */
+const CHAPTER_FAMILY: Record<string, MusicFamily> = {
+  hollow: 'pack',
+  ritual: 'threshold',
+  abyss: 'bite',
+};
+
 export function trackForChapter(chapterId: string): MusicFamily | null {
-  return chapterId !== 'map' && chapterId in MUSIC_VARIANTS ? (chapterId as MusicFamily) : null;
+  const family = CHAPTER_FAMILY[chapterId] ?? chapterId;
+  return family !== 'map' && family in MUSIC_VARIANTS ? (family as MusicFamily) : null;
 }
 
 /**

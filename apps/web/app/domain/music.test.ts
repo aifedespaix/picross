@@ -12,8 +12,11 @@ import {
 
 describe('musiques de fond', () => {
   it('chaque chapitre du parcours a sa piste', () => {
-    for (const id of CHAPTER_IDS) expect(trackForChapter(id)).toBe(id);
-    expect(MUSIC_FAMILIES.filter((family) => family !== 'map')).toEqual([...CHAPTER_IDS]);
+    const families = MUSIC_FAMILIES.filter((family) => family !== 'map');
+    for (const id of CHAPTER_IDS) expect(families).toContain(trackForChapter(id));
+    // Les chapitres intercalaires empruntent la boucle d'un voisin ; les sept autres ont la leur.
+    expect(new Set(CHAPTER_IDS.map(trackForChapter))).toEqual(new Set(families));
+    expect(trackForChapter('hollow')).toBe('pack');
   });
 
   it('chaque famille a au moins une piste, et « map » n’est pas un chapitre', () => {

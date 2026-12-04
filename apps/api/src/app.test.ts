@@ -218,7 +218,7 @@ describe('picrosses', () => {
       author: 'joueur1',
       width: 11,
       height: 11,
-      difficulty: 'hard',
+      difficulty: 'medium',
     });
 
     const stranger = ctx.client();

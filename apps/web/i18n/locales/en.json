@@ -243,7 +243,7 @@
     },
     "journey": {
       "title": "Journey — picross with progressive difficulty",
-      "description": "Solve 100+ picross puzzles in order: chapters, forks, bosses and stars. Free, no sign-up."
+      "description": "Solve 150+ picross puzzles in order: chapters, forks, bosses and stars. Free, no sign-up."
     }
   },
   "home": {
@@ -352,8 +352,6 @@
       "open": "ready to play",
       "done": "solved"
     },
-    "finaleTitle": "The path is complete.",
-    "finaleText": "{stars} stars out of {max}. There are more to earn: replay puzzles without a single mistake.",
     "reset": "Reset my progress",
     "resetText": "Your stars and solved puzzles will be erased from this device.",
     "resetConfirm": "Erase everything",
@@ -378,17 +376,48 @@
         "title": "The Pack",
         "text": "There are several of them. Don’t slip."
       },
+      "hollow": {
+        "title": "The Hollow",
+        "text": "Silence has a bottom. It echoes."
+      },
       "threshold": {
         "title": "The Threshold",
         "text": "The last door before the depths."
+      },
+      "ritual": {
+        "title": "The Ritual",
+        "text": "The patterns repeat. Not by chance."
       },
       "bite": {
         "title": "The Bite",
         "text": "Every mistake leaves a mark."
       },
+      "abyss": {
+        "title": "The Abyss",
+        "text": "Nothing answers anymore. Except him."
+      },
       "demon": {
         "title": "The Demon",
         "text": "He was waiting for you. Perfect, or nearly."
+      }
+    },
+    "chapterRange": "{from} → {to}",
+    "finaleTitle": "The path is finished.",
+    "finaleText": "The demon has fallen… but there is more to find.",
+    "phase": {
+      "branches": {
+        "title": "Path finished!",
+        "text": "{n} puzzle left on the forks: the path could do without it, your collection could not. | {n} puzzles left on the forks: the path could do without them, your collection could not.",
+        "button": "Play a remaining branch"
+      },
+      "stars": {
+        "title": "Every puzzle is solved!",
+        "text": "{n} puzzle is missing stars: replay it with no mistakes or hints. | {n} puzzles are missing stars: replay them with no mistakes or hints.",
+        "button": "Earn more stars"
+      },
+      "perfect": {
+        "title": "Perfect run.",
+        "text": "{stars} stars out of {max}: every puzzle solved without a single slip. The demon salutes you."
       }
     }
   },

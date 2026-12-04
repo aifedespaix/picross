@@ -8,7 +8,7 @@ import PixelThumb from '@/components/PixelThumb.vue';
 import StarRating from '@/components/StarRating.vue';
 import { useJourney } from '@/composables/useJourney';
 import { useMusic } from '@/composables/useMusic';
-import { chapterDone, firstToPlay, levelStatus, type Level, type StepView } from '@/domain/journey';
+import { chapterDone, levelStatus, type Level, type StepView } from '@/domain/journey';
 import { clearJourneyFocus, getJourneyFocus } from '@/domain/journeyFocus';
 import { formatDuration } from '@/utils/format';
 
@@ -17,7 +17,7 @@ const music = useMusic();
 onBeforeUnmount(() => music.stop());
 const localePath = useLocalePath();
 const journey = useJourney();
-const { chapters, progress, views, current, summary, ready } = journey;
+const { chapters, progress, views, summary, status, target, ready } = journey;
 
 const selected = ref<{ level: Level; view: StepView } | null>(null);
 const confirmReset = ref(false);
@@ -32,11 +32,17 @@ const chapterStars = (chapter: number) =>
     .reduce((sum, level) => sum + (progress.value[level.slug]?.stars ?? 0), 0);
 const chapterMax = (chapter: number) =>
   viewsOf(chapter).reduce((sum, view) => sum + view.step.levels.length * 3, 0);
-const finished = computed(() => ready.value && !current.value);
-
-const currentLevel = computed(() =>
-  current.value ? firstToPlay(current.value, progress.value) : null,
+/** Le chemin est franchi (il peut rester des branches ou des étoiles à gagner). */
+const finished = computed(() => ready.value && status.value.phase !== 'path');
+/** Grille proposée : la suite du chemin, puis les branches laissées de côté, puis les étoiles manquantes. */
+const currentLevel = computed(() => target.value ?? null);
+const phaseCount = computed(() =>
+  status.value.phase === 'branches' ? status.value.skipped.length : status.value.improvable.length,
 );
+const rangeOf = (from: string, to: string) =>
+  from === to
+    ? t(`difficulty.${from}`)
+    : t('journey.chapterRange', { from: t(`difficulty.${from}`), to: t(`difficulty.${to}`) });
 
 function play(level: Level) {
   selected.value = null;
@@ -70,7 +76,7 @@ onMounted(() => {
   journey.load();
   // Retour d'une grille : on se replace sur elle ; sinon sur la prochaine grille à jouer.
   const last = getJourneyFocus();
-  const view = current.value;
+  const view = journey.current.value;
   const slug = last ?? (view && view.position > 0 ? currentLevel.value?.slug : undefined);
   if (!slug) return;
   // Après la transition de page : le routeur remet sinon la page en haut.
@@ -123,6 +129,18 @@ useSeoMeta({
             :style="{ width: `${(summary.done / summary.total) * 100}%` }"
           />
         </div>
+        <template v-if="finished">
+          <p class="mt-4 font-semibold">{{ t(`journey.phase.${status.phase}.title`) }}</p>
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            {{
+              t(
+                `journey.phase.${status.phase}.text`,
+                { n: phaseCount, stars: summary.stars, max: summary.maxStars },
+                phaseCount,
+              )
+            }}
+          </p>
+        </template>
         <button
           v-if="currentLevel"
           type="button"
@@ -130,7 +148,13 @@ useSeoMeta({
           @click="play(currentLevel)"
         >
           <Icon name="pencil" />
-          {{ summary.done === 0 ? t('journey.start') : t('journey.continue') }}
+          {{
+            finished
+              ? t(`journey.phase.${status.phase}.button`)
+              : summary.done === 0
+                ? t('journey.start')
+                : t('journey.continue')
+          }}
         </button>
       </div>
       <p class="mt-4 text-sm">
@@ -163,8 +187,13 @@ useSeoMeta({
             {{ t(`journey.chapters.${chapter.id}.text`) }}
           </p>
           <p
+            class="mt-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400"
+          >
+            {{ rangeOf(chapter.from, chapter.to) }}
+          </p>
+          <p
             v-if="isOpen(chapter.index)"
-            class="mt-2 inline-flex items-center gap-1.5 text-sm tabular-nums text-slate-600 dark:text-slate-300"
+            class="mt-1 inline-flex items-center gap-1.5 text-sm tabular-nums text-slate-600 dark:text-slate-300"
           >
             <Icon name="star" filled class="size-4" />
             {{ chapterStars(chapter.index) }} / {{ chapterMax(chapter.index) }}
@@ -202,8 +231,17 @@ useSeoMeta({
       <section v-if="finished" class="card mt-14 text-center">
         <h2 class="display text-3xl">{{ t('journey.finaleTitle') }}</h2>
         <p class="mx-auto mt-2 max-w-sm text-slate-600 dark:text-slate-400">
-          {{ t('journey.finaleText', { stars: summary.stars, max: summary.maxStars }) }}
+          {{ t('journey.finaleText') }}
         </p>
+        <button
+          v-if="currentLevel"
+          type="button"
+          class="btn btn-primary mt-4"
+          @click="play(currentLevel)"
+        >
+          <Icon name="pencil" />
+          {{ t(`journey.phase.${status.phase}.button`) }}
+        </button>
       </section>
 
       <p class="mt-14 text-center">

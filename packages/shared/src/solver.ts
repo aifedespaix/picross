@@ -117,16 +117,121 @@ export interface Rating {
   /** `false` : la grille oblige à tenter des hypothèses (réservée aux experts). */
   logical: boolean;
   rounds: number;
+  /** Score continu de 0 (trivial) à 100 (redoutable) : sert à classer finement les grilles. */
+  score: number;
 }
 
+/** Une ligne dont le placement est imposé d'avance : lignes vides, ou blocs + espaces = longueur. */
+function isTrivialLine(clues: readonly number[], length: number): boolean {
+  if (clues.length === 0) return true;
+  return clues.reduce((sum, c) => sum + c, 0) + clues.length - 1 === length;
+}
+
+const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+
+/** Seuils de score (inclus) entre facile / moyen / difficile / expert. */
+export const DIFFICULTY_THRESHOLDS = [24, 34, 46] as const;
+
 /**
- * Difficulté = taille de la grille, relevée d'un cran si le raisonnement ligne par ligne bloque
- * (il faut alors faire des hypothèses) ou si beaucoup de passes sont nécessaires.
+ * Score de difficulté d'une grille, de 0 à 100. Il mesure ce que le joueur doit réellement faire,
+ * pas seulement la taille :
+ * - la taille (surface) ;
+ * - la « profondeur » : à quelle passe du raisonnement chaque case se révèle (une case connue dès
+ *   la première passe ne demande aucune réflexion croisée) ;
+ * - la part de cases déduites dès la première passe : une grille pleine de lignes droites ou de
+ *   lignes imposées (blocs + espaces = longueur) est donc facile, même si elle est grande ;
+ * - la part de lignes sans aucune liberté, qui se remplissent d'un coup d'œil ;
+ * - la liberté moyenne des lignes (marge à répartir) et le morcellement en petits blocs ;
+ * - l'impossibilité de conclure par pur raisonnement (il faut alors tenter des hypothèses).
  */
+export function scoreDifficulty(solution: Solution): {
+  score: number;
+  logical: boolean;
+  rounds: number;
+} {
+  const height = gridHeight(solution);
+  const width = gridWidth(solution);
+  const cells = width * height;
+  const clues = computeClues(solution);
+  const lines = [
+    ...clues.rows.map((c) => ({ c, length: width })),
+    ...clues.cols.map((c) => ({ c, length: height })),
+  ];
+  if (cells === 0) return { score: 0, logical: true, rounds: 0 };
+
+  // Passe par passe : à quelle passe chaque case est-elle connue ?
+  const grid: Known[][] = Array.from({ length: height }, () =>
+    new Array<Known>(width).fill(UNKNOWN),
+  );
+  const solvedAt = Array.from({ length: height }, () => new Array<number>(width).fill(0));
+  let rounds = 0;
+  let broken = false;
+  for (let changed = true; changed && !broken;) {
+    changed = false;
+    rounds++;
+    const apply = (next: Known[] | null, at: (i: number) => [number, number]) => {
+      if (!next) {
+        broken = true;
+        return;
+      }
+      next.forEach((cell, i) => {
+        const [r, c] = at(i);
+        if (cell !== grid[r]![c]) {
+          grid[r]![c] = cell;
+          solvedAt[r]![c] = rounds;
+          changed = true;
+        }
+      });
+    };
+    for (let r = 0; r < height && !broken; r++)
+      apply(solveLine(grid[r]!, clues.rows[r]!), (i) => [r, i]);
+    for (let c = 0; c < width && !broken; c++)
+      apply(
+        solveLine(
+          grid.map((row) => row[c]!),
+          clues.cols[c]!,
+        ),
+        (i) => [i, c],
+      );
+  }
+  const unknown = grid.flat().filter((cell) => cell === UNKNOWN).length;
+  const logical = !broken && unknown === 0;
+
+  const solvedCells = solvedAt.flat().filter((at) => at > 0);
+  const firstPass = solvedCells.filter((at) => at === 1).length / cells;
+  const depth =
+    solvedCells.length === 0
+      ? 1
+      : clamp01((solvedCells.reduce((sum, at) => sum + at, 0) / solvedCells.length - 1) / 5);
+  const trivial = lines.filter((l) => isTrivialLine(l.c, l.length)).length / lines.length;
+  const freedom =
+    lines.reduce((sum, l) => {
+      const used = l.c.reduce((a, b) => a + b, 0) + Math.max(0, l.c.length - 1);
+      return sum + (l.length - used) / l.length;
+    }, 0) / lines.length;
+  const blocks = lines.reduce((sum, l) => sum + l.c.length, 0) / lines.length;
+  const size = clamp01((cells - 9) / (225 - 9));
+
+  let score =
+    100 *
+    (0.3 * size +
+      0.22 * depth +
+      0.18 * (1 - firstPass) +
+      0.1 * (1 - trivial) +
+      0.1 * clamp01(freedom * 1.6) +
+      0.1 * clamp01((blocks - 1) / 3));
+  if (!logical) score += 25 + 15 * clamp01(unknown / cells);
+  return { score: Math.round(Math.min(100, score) * 10) / 10, logical, rounds };
+}
+
+/** Niveau (facile…expert) correspondant à un score. */
+export function difficultyOfScore(score: number): Difficulty {
+  const index = DIFFICULTY_THRESHOLDS.filter((limit) => score > limit).length;
+  return DIFFICULTIES[index]!;
+}
+
+/** Difficulté d'une grille : score continu (cf. `scoreDifficulty`) ramené à quatre niveaux. */
 export function rateDifficulty(solution: Solution): Rating {
-  const area = gridWidth(solution) * gridHeight(solution);
-  const { solved, rounds } = solveByLogic(solution);
-  let index = area <= 56 ? 0 : area <= 100 ? 1 : area <= 150 ? 2 : 3;
-  if (!solved || rounds >= 9) index = Math.min(3, index + 1);
-  return { level: DIFFICULTIES[index]!, logical: solved, rounds };
+  const { score, logical, rounds } = scoreDifficulty(solution);
+  return { level: difficultyOfScore(score), logical, rounds, score };
 }
