@@ -135,8 +135,12 @@ export function usePlayableGame() {
       playBurst('clear', count('blank'));
       if (settings.haptics) vibrate(8);
     },
-    onChange(grid) {
+    onChange() {
       hint.value = null;
+    },
+    // Erreurs, sons et victoire : seulement quand le trait est relâché, pour qu'un aller-retour
+    // en glissant ne compte pas comme une erreur.
+    onSettle(grid) {
       const solved = solvedLinesOf(grid);
       const gained = [...solved].filter((key) => !solvedLines.has(key)).length;
       solvedLines = solved;

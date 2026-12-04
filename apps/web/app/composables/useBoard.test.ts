@@ -51,6 +51,27 @@ describe('useBoard', () => {
     expect(onPaint).toHaveBeenCalledWith(['filled']);
   });
 
+  it("ne pose la grille qu'au relâchement du trait", () => {
+    const onSettle = vi.fn();
+    const board = useBoard(createGrid(6, 1), { onSettle });
+    board.begin({ row: 0, col: 0 });
+    board.move({ row: 0, col: 5 });
+    expect(onSettle).not.toHaveBeenCalled();
+    board.move({ row: 0, col: 1 });
+    board.end();
+    expect(onSettle).toHaveBeenCalledTimes(1);
+    expect(onSettle.mock.calls[0]?.[0][0]).toEqual([
+      'filled',
+      'filled',
+      'blank',
+      'blank',
+      'blank',
+      'blank',
+    ]);
+    board.undo();
+    expect(onSettle).toHaveBeenCalledTimes(2);
+  });
+
   it('signale chaque case modifiée par un trait', () => {
     const onPaint = vi.fn();
     const board = useBoard(createGrid(6, 1), { onPaint });

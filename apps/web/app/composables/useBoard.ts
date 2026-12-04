@@ -11,8 +11,13 @@ export interface BoardOptions {
   onPaint?: (states: CellState[]) => void;
   /** Complète chaque grille calculée par un trait (ex. croix automatiques) ; doit être pure. */
   transform?: (grid: Grid) => Grid;
-  /** Appelé après chaque modification de la grille. */
+  /** Appelé après chaque modification de la grille, y compris en plein trait. */
   onChange?: (grid: Grid) => void;
+  /**
+   * Appelé quand la grille est « posée » : un trait relâché, ou toute modification hors trait
+   * (annuler, charger…). Pas pendant le glissement : un trait est un brouillon tant que le doigt est posé.
+   */
+  onSettle?: (grid: Grid) => void;
 }
 
 export interface BoardSnapshot {
@@ -49,9 +54,10 @@ export function useBoard(initial: Grid, options: BoardOptions = {}) {
   const canRedo = computed(() => future.value.length > 0);
   const isLocked = () => options.locked?.value === true;
 
-  function commit(next: Grid) {
+  function commit(next: Grid, live = false) {
     cells.value = next;
     options.onChange?.(next);
+    if (!live) options.onSettle?.(next);
   }
 
   function begin(pos: Pos, forcedTool: Tool = tool.value) {
@@ -69,16 +75,18 @@ export function useBoard(initial: Grid, options: BoardOptions = {}) {
     const next = (options.transform ?? ((grid) => grid))(strokeTo(stroke, pos));
     if (!gridsEqual(next, cells.value)) {
       options.onPaint?.(changedStates(cells.value, next));
-      commit(next);
+      commit(next, true);
     }
   }
 
   function end() {
-    if (stroke && !gridsEqual(stroke.snapshot, cells.value)) {
+    const changed = stroke !== null && !gridsEqual(stroke.snapshot, cells.value);
+    if (stroke && changed) {
       history.value = [...history.value.slice(-(HISTORY_LIMIT - 1)), stroke.snapshot];
       future.value = [];
     }
     stroke = null;
+    if (changed) options.onSettle?.(cells.value);
   }
 
   /** Abandonne le trait en cours (ex. un second doigt arrive : c'était un pincement). */
