@@ -4,11 +4,12 @@ import BaseDialog from '@/components/BaseDialog.vue';
 import DifficultyBadge from '@/components/DifficultyBadge.vue';
 import Icon from '@/components/Icon.vue';
 import JourneyChapter from '@/components/JourneyChapter.vue';
+import JourneyNextFab from '@/components/JourneyNextFab.vue';
 import PixelThumb from '@/components/PixelThumb.vue';
 import StarRating from '@/components/StarRating.vue';
 import { useJourney } from '@/composables/useJourney';
 import { useMusic } from '@/composables/useMusic';
-import { chapterDone, levelStatus, type Level, type StepView } from '@/domain/journey';
+import { chapterDone, findStep, levelStatus, type Level, type StepView } from '@/domain/journey';
 import { clearJourneyFocus, getJourneyFocus } from '@/domain/journeyFocus';
 import { formatDuration } from '@/utils/format';
 
@@ -43,6 +44,76 @@ const rangeOf = (from: string, to: string) =>
   from === to
     ? t(`difficulty.${from}`)
     : t('journey.chapterRange', { from: t(`difficulty.${from}`), to: t(`difficulty.${to}`) });
+
+// --- Pastille flottante : visible seulement quand le bouton de l'en-tête est sorti de l'écran. ---
+const ctaVisible = ref(true);
+const nodeWhere = ref<'above' | 'below' | 'visible'>('visible');
+const fabAction = computed(() =>
+  finished.value
+    ? t(`journey.phase.${status.value.phase}.button`)
+    : summary.value.done === 0
+      ? t('journey.start')
+      : t('journey.continue'),
+);
+const fabLevel = computed(() => {
+  const slug = currentLevel.value?.slug;
+  const view = slug ? findStep(views.value, slug) : undefined;
+  return view ? t('journey.level', { n: view.position + 1 }) : '';
+});
+const showFab = computed(
+  () =>
+    ready.value &&
+    !!currentLevel.value &&
+    !ctaVisible.value &&
+    selected.value === null &&
+    !confirmReset.value,
+);
+
+let ctaObserver: IntersectionObserver | undefined;
+let nodeObserver: IntersectionObserver | undefined;
+function observe() {
+  ctaObserver?.disconnect();
+  nodeObserver?.disconnect();
+  if (!('IntersectionObserver' in window)) return;
+  const cta = document.getElementById('journey-cta');
+  const node = currentLevel.value && document.getElementById(`node-${currentLevel.value.slug}`);
+  ctaVisible.value = !cta ? false : ctaVisible.value;
+  nodeWhere.value = 'visible';
+  if (cta) {
+    ctaObserver = new IntersectionObserver(([entry]) => {
+      // Sous la barre fixe d'en-tête, on le tient déjà pour masqué.
+      ctaVisible.value = entry!.isIntersecting;
+    });
+    ctaObserver.observe(cta);
+  }
+  if (node) {
+    nodeObserver = new IntersectionObserver(([entry]) => {
+      nodeWhere.value = entry!.isIntersecting
+        ? 'visible'
+        : entry!.boundingClientRect.top < 0
+          ? 'above'
+          : 'below';
+    });
+    nodeObserver.observe(node);
+  }
+}
+watch(
+  () => [ready.value, currentLevel.value?.slug, finished.value],
+  () => nextTick(observe),
+  { flush: 'post' },
+);
+onBeforeUnmount(() => {
+  ctaObserver?.disconnect();
+  nodeObserver?.disconnect();
+});
+
+function locateNext() {
+  if (!currentLevel.value) return;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document
+    .getElementById(`node-${currentLevel.value.slug}`)
+    ?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+}
 
 function play(level: Level) {
   selected.value = null;
@@ -95,7 +166,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <div class="mx-auto max-w-2xl px-4 pt-8 pb-16">
+  <div class="mx-auto max-w-2xl px-4 pt-8 pb-24">
     <!-- En-tête : où j'en suis, et un seul bouton pour reprendre. -->
     <header class="text-center">
       <h1 class="display text-4xl sm:text-5xl">
@@ -143,6 +214,7 @@ useSeoMeta({
         </template>
         <button
           v-if="currentLevel"
+          id="journey-cta"
           type="button"
           class="btn btn-primary mt-4 w-full"
           @click="play(currentLevel)"
@@ -255,6 +327,19 @@ useSeoMeta({
       </p>
     </template>
 
+    <!-- Raccourci flottant vers la prochaine grille à jouer. -->
+    <Transition name="fab">
+      <div v-if="showFab && currentLevel" class="fab-slot">
+        <JourneyNextFab
+          :action="fabAction"
+          :level="fabLevel"
+          :where="nodeWhere"
+          @play="play(currentLevel)"
+          @locate="locateNext"
+        />
+      </div>
+    </Transition>
+
     <!-- Fiche d'une grille -->
     <BaseDialog
       :open="selected !== null"
@@ -325,3 +410,42 @@ useSeoMeta({
     </BaseDialog>
   </div>
 </template>
+
+<style scoped>
+/* Au-dessus de la barre d'onglets sur mobile, en bas de l'écran sur grand écran. */
+.fab-slot {
+  position: fixed;
+  inset-inline: 0;
+  bottom: calc(var(--tabbar-h) + 1.75rem);
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding-inline: 1rem;
+  pointer-events: none;
+}
+.fab-slot > * {
+  pointer-events: auto;
+  max-width: 100%;
+}
+.fab-enter-active,
+.fab-leave-active {
+  transition:
+    opacity 0.2s ease,
+    transform 0.25s ease;
+}
+.fab-enter-from,
+.fab-leave-to {
+  opacity: 0;
+  transform: translateY(1rem);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fab-enter-active,
+  .fab-leave-active {
+    transition: opacity 0.15s;
+  }
+  .fab-enter-from,
+  .fab-leave-to {
+    transform: none;
+  }
+}
+</style>
