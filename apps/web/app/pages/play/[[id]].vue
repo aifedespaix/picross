@@ -191,6 +191,27 @@ watch(
   },
 );
 
+/**
+ * Le pixel rond de la grille résolue : une case pleine tirée au hasard à chaque victoire. Le plateau
+ * et la miniature de récompense montrent la même.
+ */
+const roundCell = ref<{ row: number; col: number } | null>(null);
+watch(
+  () => game.won.value,
+  (won) => {
+    const filled = (puzzle.value?.map ?? []).flatMap((line, row) =>
+      line.flatMap((bit, col) => (bit ? [{ row, col }] : [])),
+    );
+    roundCell.value =
+      won && filled.length > 0 ? filled[Math.floor(Math.random() * filled.length)]! : null;
+  },
+);
+const roundIndex = computed(() =>
+  roundCell.value
+    ? roundCell.value.row * (puzzle.value?.map[0]?.length ?? 0) + roundCell.value.col
+    : null,
+);
+
 /** Suite du parcours : la grille suivante directement, ou la carte (bifurcation, fin de chapitre). */
 const afterWin = computed(() => {
   const current = puzzle.value;
@@ -420,6 +441,7 @@ useSeoMeta({
             :interactive="!game.won.value && status !== 'loading'"
             :highlight="game.hint.value"
             :haptics="settings.haptics"
+            :round="game.won.value ? roundCell : null"
             allow-cross
             show-progress
             @stroke-start="
@@ -456,7 +478,7 @@ useSeoMeta({
         role="status"
       >
         <div class="flex items-center gap-3">
-          <div class="w-12 shrink-0"><WinReveal :map="puzzle.map" /></div>
+          <div class="w-12 shrink-0"><WinReveal :map="puzzle.map" :round="roundIndex" /></div>
           <div class="min-w-0">
             <p class="font-semibold">
               {{ t('win.title') }}

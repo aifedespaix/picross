@@ -43,8 +43,10 @@ const props = withDefaults(
     highlight?: { axis: 'row' | 'col'; index: number } | null;
     /** Vibration à l'entrée du mode déplacement (réglage « vibrations »). Par défaut : oui. */
     haptics?: boolean;
+    /** Case pleine qui devient ronde (grille résolue) : le pixel « signature ». */
+    round?: Pos | null;
   }>(),
-  { highlight: null, haptics: true },
+  { highlight: null, haptics: true, round: null },
 );
 
 const emit = defineEmits<{
@@ -677,7 +679,8 @@ function cellClass(state: CellState, row: number, col: number): string[] {
     (props.highlight.axis === 'row'
       ? props.highlight.index === row
       : props.highlight.index === col);
-  if (state === 'filled') classes.push('bg-ink dark:bg-pearl');
+  if (state === 'filled' && isRound(row, col)) classes.push('bg-white dark:bg-slate-900');
+  else if (state === 'filled') classes.push('bg-ink dark:bg-pearl');
   else if (hinted) classes.push('bg-amber-100 dark:bg-amber-900/40');
   else if (magnet.value.row === row || magnet.value.col === col)
     classes.push('bg-sky-100 dark:bg-sky-900/40');
@@ -693,6 +696,8 @@ function cellClass(state: CellState, row: number, col: number): string[] {
     classes.push('relative z-10 outline-2 -outline-offset-2 outline-demon');
   return classes;
 }
+
+const isRound = (row: number, col: number) => props.round?.row === row && props.round?.col === col;
 
 const stateLabel = (state: CellState) => t(`game.state.${state}`);
 </script>
@@ -789,6 +794,11 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
               >
                 <path d="M18 6 6 18M6 6l12 12" />
               </svg>
+              <span
+                v-else-if="state === 'filled' && isRound(row, col)"
+                class="round-dot"
+                aria-hidden="true"
+              />
             </div>
           </div>
         </div>
@@ -977,6 +987,23 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
 
 <style scoped>
 @reference '../assets/css/main.css';
+/* Le pixel rond : la case garde son fond, un disque d'encre s'y arrondit (carré → rond). */
+.round-dot {
+  @apply size-full rounded-full bg-ink dark:bg-pearl;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .round-dot {
+    animation: round-morph 0.6s ease-in-out 0.4s both;
+  }
+}
+@keyframes round-morph {
+  from {
+    border-radius: 0;
+  }
+  to {
+    border-radius: 9999px;
+  }
+}
 /* Le cadre mesure l'espace disponible ; la taille d'une case en découle (unités de conteneur). */
 .board-shell {
   display: flex;

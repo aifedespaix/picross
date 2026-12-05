@@ -5,7 +5,11 @@ import { computed } from 'vue';
  * Révélation de l'image résolue, puis le twist : un seul pixel devient rond. Rien d'autre ne
  * change : c'est le détail du logo.
  */
-const props = defineProps<{ map: readonly (readonly number[])[] }>();
+const props = defineProps<{
+  map: readonly (readonly number[])[];
+  /** Case ronde (rang à plat dans la grille, comme sur le plateau) ; à défaut, celle du « museau ». */
+  round?: number | null;
+}>();
 
 const height = computed(() => props.map.length);
 const width = computed(() => props.map[0]?.length ?? 0);
@@ -39,7 +43,9 @@ function nearest(fx: number, fy: number, exclude = -1): number {
   return best;
 }
 
-const round = computed(() => nearest(0.5, 0.34));
+const round = computed(() =>
+  props.round != null && cells.value[props.round]?.on ? props.round : nearest(0.5, 0.34),
+);
 
 // L'image apparaît en ~1,4 s ; l'œil s'ouvre juste après.
 const STEP = computed(() => Math.min(0.03, 1.4 / Math.max(1, total.value)));

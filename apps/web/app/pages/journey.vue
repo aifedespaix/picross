@@ -5,6 +5,7 @@ import DifficultyBadge from '@/components/DifficultyBadge.vue';
 import Icon from '@/components/Icon.vue';
 import JourneyChapter from '@/components/JourneyChapter.vue';
 import JourneyNextFab from '@/components/JourneyNextFab.vue';
+import LogoLoader from '@/components/LogoLoader.vue';
 import PixelThumb from '@/components/PixelThumb.vue';
 import StarRating from '@/components/StarRating.vue';
 import { useJourney } from '@/composables/useJourney';
@@ -12,6 +13,7 @@ import { useMusic } from '@/composables/useMusic';
 import { chapterDone, findStep, levelStatus, type Level, type StepView } from '@/domain/journey';
 import { clearJourneyFocus, getJourneyFocus } from '@/domain/journeyFocus';
 import { formatDuration } from '@/utils/format';
+import { scrollToCenter } from '@/utils/scroll';
 
 const { t, locale } = useI18n();
 const music = useMusic();
@@ -108,11 +110,8 @@ onBeforeUnmount(() => {
 });
 
 function locateNext() {
-  if (!currentLevel.value) return;
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  document
-    .getElementById(`node-${currentLevel.value.slug}`)
-    ?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+  const node = currentLevel.value && document.getElementById(`node-${currentLevel.value.slug}`);
+  if (node) scrollToCenter(node);
 }
 
 function play(level: Level) {
@@ -142,19 +141,53 @@ function doReset() {
   if (import.meta.client) window.scrollTo({ top: 0 });
 }
 
+/** Grille sur laquelle la carte doit s'ouvrir : la dernière jouée, sinon la prochaine à jouer. */
+function landingSlug(): string | undefined {
+  const view = journey.current.value;
+  return getJourneyFocus() ?? (view && view.position > 0 ? currentLevel.value?.slug : undefined);
+}
+
+// Retour sur la carte : on la montre déjà placée, derrière un écran de chargement, plutôt que de
+// l'afficher en haut puis de « téléporter » la page. En navigation, la progression est déjà là.
+const nuxtApp = useNuxtApp();
+if (import.meta.client && !nuxtApp.isHydrating) journey.load();
+const placing = ref(import.meta.client && !nuxtApp.isHydrating && !!landingSlug());
+/** Le logo met ~0,8 s à se dessiner : on le laisse apparaître avant de lever l'écran de chargement. */
+const LOADER_MIN_MS = 750;
+const loaderSince = import.meta.client ? performance.now() : 0;
+
 onMounted(() => {
   music.setFamily('map');
   journey.load();
-  // Retour d'une grille : on se replace sur elle ; sinon sur la prochaine grille à jouer.
-  const last = getJourneyFocus();
-  const view = journey.current.value;
-  const slug = last ?? (view && view.position > 0 ? currentLevel.value?.slug : undefined);
-  if (!slug) return;
-  // Après la transition de page : le routeur remet sinon la page en haut.
-  setTimeout(
-    () => document.getElementById(`node-${slug}`)?.scrollIntoView({ block: 'center' }),
-    350,
-  );
+  const slug = landingSlug();
+  if (!slug) {
+    placing.value = false;
+    return;
+  }
+  placing.value = true;
+  const place = () => {
+    const node = document.getElementById(`node-${slug}`);
+    if (node) scrollToCenter(node, false);
+  };
+  let settled = false;
+  const settle = () => {
+    if (settled) return;
+    settled = true;
+    place();
+    // Le routeur remet la page en haut à la fin de la transition : on se replace juste après.
+    requestAnimationFrame(() => {
+      place();
+      setTimeout(
+        () => (placing.value = false),
+        Math.max(0, LOADER_MIN_MS - (performance.now() - loaderSince)),
+      );
+    });
+  };
+  place();
+  // Fin de la transition de page (qui replace le défilement) ; sinon, filet de sécurité.
+  const stop = nuxtApp.hook('page:transition:finish', settle);
+  setTimeout(settle, 450);
+  onBeforeUnmount(stop);
 });
 
 useSeoMeta({
@@ -340,6 +373,16 @@ useSeoMeta({
       </div>
     </Transition>
 
+    <!-- Chargement : le temps de replacer la carte sur la bonne grille. -->
+    <Teleport to="body">
+      <Transition name="loader">
+        <div v-if="placing" class="loader" role="status">
+          <LogoLoader class="size-28" />
+          <p class="sr-only">{{ t('common.loading') }}</p>
+        </div>
+      </Transition>
+    </Teleport>
+
     <!-- Fiche d'une grille -->
     <BaseDialog
       :open="selected !== null"
@@ -412,6 +455,23 @@ useSeoMeta({
 </template>
 
 <style scoped>
+.loader {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: var(--color-pearl);
+}
+:global(.dark) .loader {
+  background: var(--color-ink);
+}
+.loader-leave-active {
+  transition: opacity 0.25s ease;
+}
+.loader-leave-to {
+  opacity: 0;
+}
 /* Au-dessus de la barre d'onglets sur mobile, en bas de l'écran sur grand écran. */
 .fab-slot {
   position: fixed;
