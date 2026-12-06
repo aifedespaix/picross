@@ -12,6 +12,8 @@ const props = defineProps<{
   progress: Progress;
   /** Grille mise en avant : la prochaine à jouer. */
   currentSlug?: string;
+  /** Filtre « à améliorer » : grilles à mettre en avant (les autres s'estompent). `null` : pas de filtre. */
+  highlight?: ReadonlySet<string> | null;
 }>();
 const emit = defineEmits<{ select: [level: Level, view: StepView] }>();
 const { t, locale } = useI18n();
@@ -115,7 +117,12 @@ function label(node: Node): string {
         class="node"
         :class="[
           `is-${node.status}`,
-          { 'is-boss': node.boss, 'is-current': node.level.slug === currentSlug },
+          {
+            'is-boss': node.boss,
+            'is-current': node.level.slug === currentSlug,
+            'is-flag': highlight?.has(node.level.slug),
+            'is-dim': highlight && !highlight.has(node.level.slug),
+          },
         ]"
         :style="{ left: pct(node.x, WIDTH), top: pct(node.y, height) }"
         :aria-label="label(node)"
@@ -124,6 +131,7 @@ function label(node: Node): string {
         <PixelThumb
           v-if="node.status === 'done'"
           :bits="node.level.bits"
+          :round="progress[node.level.slug]?.round"
           class="size-[68%] text-ink dark:text-pearl"
         />
         <Icon v-else-if="node.status === 'locked'" name="lock" class="size-6" />
@@ -156,6 +164,14 @@ function label(node: Node): string {
 }
 .node.is-done {
   @apply border-ink bg-white hover:scale-105 dark:border-pearl dark:bg-slate-900;
+}
+/* Filtre « à améliorer » : les grilles concernées gardent tout leur éclat, les autres s'effacent. */
+.node.is-dim {
+  @apply opacity-25;
+}
+.node.is-flag:not(.is-current)::after {
+  content: '';
+  @apply pointer-events-none absolute -inset-1.5 rounded-full border-2 border-dashed border-demon/70;
 }
 /* La prochaine grille : un anneau rouge qui bat, comme le pixel rond du logo. */
 .node.is-current::after {

@@ -170,6 +170,19 @@ describe('sauvegarde de la progression', () => {
     });
   });
 
+  it('mémorise le pixel rond de la dernière victoire, et rejette un rang invalide', () => {
+    recordResult('a', 3, 5000, 7);
+    recordResult('a', 1, 9000);
+    expect(loadProgress().a).toEqual({ stars: 3, time: 5000, round: 7 });
+    recordResult('a', 2, 4000, 12);
+    expect(loadProgress().a?.round).toBe(12);
+    localStorage.setItem(
+      'picross:journey',
+      JSON.stringify({ b: { stars: 3, time: 1, round: -2 } }),
+    );
+    expect(loadProgress()).toEqual({});
+  });
+
   it('garde le meilleur résultat', () => {
     recordResult('a', 2, 5000);
     recordResult('a', 1, 3000);

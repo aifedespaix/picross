@@ -118,6 +118,8 @@ export interface LevelResult {
   stars: Stars;
   /** Meilleur temps (ms). */
   time: number;
+  /** Rang (à plat, dans la grille) du pixel rond tiré à la dernière victoire. */
+  round?: number;
 }
 
 export type Progress = Record<string, LevelResult>;
@@ -130,7 +132,12 @@ export function starsFor(mistakes: number): Stars {
 /** Garde le meilleur de deux résultats (plus d'étoiles, puis meilleur temps). */
 export function betterResult(a: LevelResult | undefined, b: LevelResult): LevelResult {
   if (!a) return b;
-  return { stars: Math.max(a.stars, b.stars) as Stars, time: Math.min(a.time, b.time) };
+  return {
+    stars: Math.max(a.stars, b.stars) as Stars,
+    time: Math.min(a.time, b.time),
+    // Le rond est la « signature » de la dernière victoire, pas du meilleur résultat.
+    ...((b.round ?? a.round) !== undefined ? { round: (b.round ?? a.round)! } : {}),
+  };
 }
 
 export const allSteps = (chapters: readonly Chapter[]): Step[] => chapters.flatMap((c) => c.steps);

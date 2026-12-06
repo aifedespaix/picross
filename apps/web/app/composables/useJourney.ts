@@ -40,8 +40,8 @@ export function useJourney() {
     if (Object.keys(progress.value).length > 0) played.value = true;
     ready.value = true;
   }
-  function complete(slug: string, stars: Stars, time: number) {
-    progress.value = recordResult(slug, stars, time);
+  function complete(slug: string, stars: Stars, time: number, round?: number) {
+    progress.value = recordResult(slug, stars, time, round);
     played.value = true;
   }
   function reset() {

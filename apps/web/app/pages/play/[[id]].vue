@@ -6,6 +6,7 @@ import BaseDialog from '@/components/BaseDialog.vue';
 import Board from '@/components/Board.vue';
 import Icon from '@/components/Icon.vue';
 import StarRating from '@/components/StarRating.vue';
+import ChapterGaze from '@/components/ChapterGaze.vue';
 import WinReveal from '@/components/WinReveal.vue';
 import { useJourney, getChapters } from '@/composables/useJourney';
 import { useAmbience } from '@/composables/useAmbience';
@@ -16,7 +17,7 @@ import {
   usePlayableGame,
   type PlayablePuzzle,
 } from '@/composables/usePlayableGame';
-import { findStep, starsFor, type Stars } from '@/domain/journey';
+import { chapterDone, findStep, starsFor, type Stars } from '@/domain/journey';
 import { setJourneyFocus } from '@/domain/journeyFocus';
 import { chapterIdOfSlug, trackForChapter, trackForStage, type MusicFamily } from '@/domain/music';
 import { useAuthStore } from '@/stores/auth';
@@ -175,22 +176,6 @@ watch(routeId, (id) => {
 
 const next = () => load(undefined, puzzle.value?.id);
 
-// Parcours : une grille résolue enregistre ses étoiles (la meilleure performance est conservée).
-watch(
-  () => game.won.value,
-  (won) => {
-    const current = puzzle.value;
-    if (!won || !journeyMode.value || !current?.local) {
-      earned.value = null;
-      return;
-    }
-    if (!journey.ready.value) journey.load();
-    // Chaque indice demandé compte comme une erreur.
-    earned.value = starsFor(game.mistakes.value + game.hints.value);
-    journey.complete(current.id.slice('local-'.length), earned.value, game.elapsed.value);
-  },
-);
-
 /**
  * Le pixel rond de la grille résolue : une case pleine tirée au hasard à chaque victoire. Le plateau
  * et la miniature de récompense montrent la même.
@@ -210,6 +195,33 @@ const roundIndex = computed(() =>
   roundCell.value
     ? roundCell.value.row * (puzzle.value?.map[0]?.length ?? 0) + roundCell.value.col
     : null,
+);
+
+/** Fin de chapitre : l'animation « regard » (une seule fois, à la première victoire sur le boss). */
+const chapterGaze = ref(false);
+const gazeChapter = ref('');
+
+// Parcours : une grille résolue enregistre ses étoiles (la meilleure performance est conservée).
+watch(
+  () => game.won.value,
+  (won) => {
+    const current = puzzle.value;
+    if (!won || !journeyMode.value || !current?.local) {
+      earned.value = null;
+      return;
+    }
+    if (!journey.ready.value) journey.load();
+    // Chaque indice demandé compte comme une erreur.
+    earned.value = starsFor(game.mistakes.value + game.hints.value);
+    const slug = current.id.slice('local-'.length);
+    // Chapitre franchi pour la première fois (boss résolu) : il vous a vu.
+    const view = findStep(journey.views.value, slug);
+    const chapter = view ? journey.chapters[view.chapter] : undefined;
+    chapterGaze.value =
+      !!chapter && view?.step.kind === 'boss' && !chapterDone(chapter, journey.progress.value);
+    gazeChapter.value = chapter?.id ?? '';
+    journey.complete(slug, earned.value, game.elapsed.value, roundIndex.value ?? undefined);
+  },
 );
 
 /** Suite du parcours : la grille suivante directement, ou la carte (bifurcation, fin de chapitre). */
@@ -470,6 +482,13 @@ useSeoMeta({
           <span class="sr-only">{{ t('game.loadingNext') }}</span>
         </div>
       </section>
+
+      <ChapterGaze
+        v-if="chapterGaze"
+        :title="t(`journey.chapters.${gazeChapter}.title`)"
+        :whisper="t('journey.gaze')"
+        @done="chapterGaze = false"
+      />
 
       <!-- Grille résolue : une barre, pas une fenêtre — l'image reste visible et rien ne bloque. -->
       <div

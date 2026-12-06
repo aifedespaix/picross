@@ -15,9 +15,19 @@ function centeredTop(el: HTMLElement): number {
 
 /** Centre `el` à l'écran. `animate: false` (ou « réduire les animations ») : on y est directement. */
 export function scrollToCenter(el: HTMLElement, animate = true): void {
+  scrollToY(centeredTop(el), animate);
+}
+
+/** Amène le haut de `el` à `offset` px du haut de la fenêtre (sous les barres fixes). */
+export function scrollToStart(el: HTMLElement, offset: number, animate = true): void {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  const top = window.scrollY + el.getBoundingClientRect().top - offset;
+  scrollToY(Math.min(Math.max(0, top), Math.max(0, max)), animate);
+}
+
+function scrollToY(to: number, animate: boolean): void {
   cancel?.();
   const from = window.scrollY;
-  const to = centeredTop(el);
   const distance = Math.abs(to - from);
   if (!animate || prefersReducedMotion() || distance < 4) {
     window.scrollTo({ top: to, behavior: 'instant' });

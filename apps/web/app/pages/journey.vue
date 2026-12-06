@@ -13,7 +13,7 @@ import { useMusic } from '@/composables/useMusic';
 import { chapterDone, findStep, levelStatus, type Level, type StepView } from '@/domain/journey';
 import { clearJourneyFocus, getJourneyFocus } from '@/domain/journeyFocus';
 import { formatDuration } from '@/utils/format';
-import { scrollToCenter } from '@/utils/scroll';
+import { scrollToCenter, scrollToStart } from '@/utils/scroll';
 
 const { t, locale } = useI18n();
 const music = useMusic();
@@ -42,6 +42,60 @@ const currentLevel = computed(() => target.value ?? null);
 const phaseCount = computed(() =>
   status.value.phase === 'branches' ? status.value.skipped.length : status.value.improvable.length,
 );
+// --- Barre de chapitres et filtre « à améliorer ». ---
+/** Grilles à reprendre : résolues sans leurs trois étoiles, ou branches de bifurcation jamais jouées. */
+const toImprove = computed(() => {
+  const { skipped, improvable } = status.value;
+  return new Set([...skipped, ...improvable].map((level) => level.slug));
+});
+const improveOn = ref(false);
+const highlight = computed(() => (improveOn.value ? toImprove.value : null));
+/** Étoiles manquantes d'un chapitre (grilles résolues seulement : les autres ne sont pas « à améliorer »). */
+const chapterMissing = (chapter: number) =>
+  viewsOf(chapter)
+    .flatMap((view) => view.step.levels)
+    .reduce((sum, level) => {
+      const result = progress.value[level.slug];
+      return sum + (result ? 3 - result.stars : 0);
+    }, 0);
+/** Chapitre vu à l'écran (suit le défilement) et chapitre où se trouve la prochaine grille. */
+const viewedChapter = ref(0);
+const playingChapter = computed(() => {
+  const slug = currentLevel.value?.slug;
+  return slug ? (findStep(views.value, slug)?.chapter ?? -1) : -1;
+});
+const railEl = ref<HTMLElement>();
+const RAIL_OFFSET = 128; // en-tête (56 px) + barre de chapitres (~56 px) + marge
+
+function goChapter(index: number) {
+  const el = document.getElementById(`chapter-section-${index}`);
+  if (el) scrollToStart(el, RAIL_OFFSET - 16);
+}
+function trackViewedChapter() {
+  let found = 0;
+  chapters.forEach((chapter) => {
+    const el = document.getElementById(`chapter-section-${chapter.index}`);
+    if (el && el.getBoundingClientRect().top <= RAIL_OFFSET + 24) found = chapter.index;
+  });
+  viewedChapter.value = found;
+}
+let tracking = 0;
+function onScroll() {
+  if (tracking) return;
+  tracking = requestAnimationFrame(() => {
+    tracking = 0;
+    trackViewedChapter();
+  });
+}
+// La pastille du chapitre vu reste visible dans la barre (qui défile en largeur sur mobile).
+watch(viewedChapter, (index) => {
+  const pill = railEl.value?.querySelector<HTMLElement>(`[data-chapter="${index}"]`);
+  const rail = railEl.value;
+  if (!pill || !rail) return;
+  const left = pill.offsetLeft - (rail.clientWidth - pill.offsetWidth) / 2;
+  rail.scrollTo({ left, behavior: 'smooth' });
+});
+
 const rangeOf = (from: string, to: string) =>
   from === to
     ? t(`difficulty.${from}`)
@@ -105,6 +159,8 @@ watch(
   { flush: 'post' },
 );
 onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScroll);
+  cancelAnimationFrame(tracking);
   ctaObserver?.disconnect();
   nodeObserver?.disconnect();
 });
@@ -159,6 +215,7 @@ const loaderSince = import.meta.client ? performance.now() : 0;
 onMounted(() => {
   music.setFamily('map');
   journey.load();
+  window.addEventListener('scroll', onScroll, { passive: true });
   const slug = landingSlug();
   if (!slug) {
     placing.value = false;
@@ -177,6 +234,7 @@ onMounted(() => {
     // Le routeur remet la page en haut à la fin de la transition : on se replace juste après.
     requestAnimationFrame(() => {
       place();
+      trackViewedChapter();
       setTimeout(
         () => (placing.value = false),
         Math.max(0, LOADER_MIN_MS - (performance.now() - loaderSince)),
@@ -275,11 +333,65 @@ useSeoMeta({
     </p>
 
     <template v-else>
+      <!-- Barre de chapitres : collée sous l'en-tête, elle suit le défilement. -->
+      <nav
+        :aria-label="t('journey.chapterNav')"
+        class="rail sticky top-14 z-10 -mx-4 mt-8 border-y border-slate-200 bg-pearl/90 backdrop-blur dark:border-slate-800 dark:bg-ink/90"
+      >
+        <div ref="railEl" class="rail-scroll flex items-center gap-2 overflow-x-auto px-4 py-2">
+          <button
+            v-if="toImprove.size > 0"
+            type="button"
+            class="chip shrink-0"
+            :class="{ 'is-on': improveOn }"
+            :aria-pressed="improveOn"
+            :title="t('journey.toImproveHint')"
+            @click="improveOn = !improveOn"
+          >
+            <Icon name="star" :filled="improveOn" class="size-4" />
+            {{ t('journey.toImprove') }}
+            <span class="tabular-nums opacity-70">{{ toImprove.size }}</span>
+          </button>
+          <span
+            v-if="toImprove.size > 0"
+            class="h-5 w-px shrink-0 bg-slate-300 dark:bg-slate-700"
+            aria-hidden="true"
+          />
+          <button
+            v-for="chapter in chapters"
+            :key="chapter.id"
+            type="button"
+            class="pill shrink-0"
+            :class="{
+              'is-viewed': viewedChapter === chapter.index,
+              'is-done': chapterDone(chapter, progress),
+              'is-locked': !isOpen(chapter.index),
+              'is-playing': playingChapter === chapter.index,
+            }"
+            :data-chapter="chapter.index"
+            :aria-current="viewedChapter === chapter.index ? 'true' : undefined"
+            :aria-label="
+              isOpen(chapter.index)
+                ? t('journey.chapterGo', {
+                    n: chapter.index + 1,
+                    title: t(`journey.chapters.${chapter.id}.title`),
+                  })
+                : t('journey.chapterLocked', { n: chapter.index + 1 })
+            "
+            @click="goChapter(chapter.index)"
+          >
+            <Icon v-if="!isOpen(chapter.index)" name="lock" class="size-3.5" />
+            <template v-else>{{ chapter.index + 1 }}</template>
+          </button>
+        </div>
+      </nav>
+
       <section
         v-for="chapter in chapters"
+        :id="`chapter-section-${chapter.index}`"
         :key="chapter.id"
         :aria-labelledby="`chapter-${chapter.id}`"
-        class="mt-14"
+        class="mt-14 scroll-mt-32"
       >
         <header class="mb-6 text-center">
           <p class="text-sm font-medium text-slate-500 dark:text-slate-400">
@@ -309,6 +421,18 @@ useSeoMeta({
               {{ t('journey.chapterDone') }}
             </span>
           </p>
+          <p
+            v-if="improveOn && chapterMissing(chapter.index) > 0"
+            class="mt-1 text-xs font-medium text-demon"
+          >
+            {{
+              t(
+                'journey.starsMissing',
+                { n: chapterMissing(chapter.index) },
+                chapterMissing(chapter.index),
+              )
+            }}
+          </p>
         </header>
 
         <JourneyChapter
@@ -316,6 +440,7 @@ useSeoMeta({
           :views="viewsOf(chapter.index)"
           :progress="progress"
           :current-slug="currentLevel?.slug"
+          :highlight="highlight"
           @select="(level, view) => (selected = { level, view })"
         />
         <div
@@ -394,7 +519,11 @@ useSeoMeta({
           <div
             class="size-24 shrink-0 rounded-2xl bg-slate-100 p-3 text-ink dark:bg-slate-800 dark:text-pearl"
           >
-            <PixelThumb :bits="selected.level.bits" :ghost="selectedStatus !== 'done'" />
+            <PixelThumb
+              :bits="selected.level.bits"
+              :ghost="selectedStatus !== 'done'"
+              :round="selectedResult?.round"
+            />
           </div>
           <div class="min-w-0 space-y-1">
             <p class="truncate text-lg font-semibold">
@@ -455,6 +584,98 @@ useSeoMeta({
 </template>
 
 <style scoped>
+.rail-scroll {
+  scrollbar-width: none;
+}
+.rail-scroll::-webkit-scrollbar {
+  display: none;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.5rem;
+  padding: 0 0.85rem;
+  border-radius: 9999px;
+  border: 1px solid var(--color-slate-300);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-slate-700);
+  transition: background-color 0.15s;
+}
+.chip.is-on {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-pearl);
+}
+:global(.dark) .chip {
+  border-color: var(--color-slate-700);
+  color: var(--color-slate-200);
+}
+:global(.dark) .chip.is-on {
+  background: var(--color-pearl);
+  border-color: var(--color-pearl);
+  color: var(--color-ink);
+}
+.pill {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  border: 2px solid var(--color-slate-300);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-slate-600);
+  transition:
+    transform 0.15s,
+    background-color 0.15s;
+}
+.pill:active {
+  transform: scale(0.94);
+}
+.pill.is-done {
+  background: var(--color-slate-200);
+  color: var(--color-ink);
+}
+.pill.is-locked {
+  border-style: dashed;
+  color: var(--color-slate-400);
+}
+.pill.is-viewed {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-pearl);
+}
+/* Le point rouge : là où l'attend la prochaine grille. */
+.pill.is-playing::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  top: -1px;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 9999px;
+  background: var(--color-demon);
+}
+:global(.dark) .pill {
+  border-color: var(--color-slate-700);
+  color: var(--color-slate-300);
+}
+:global(.dark) .pill.is-done {
+  background: var(--color-slate-800);
+  color: var(--color-pearl);
+}
+:global(.dark) .pill.is-locked {
+  color: var(--color-slate-600);
+}
+:global(.dark) .pill.is-viewed {
+  background: var(--color-pearl);
+  border-color: var(--color-pearl);
+  color: var(--color-ink);
+}
 .loader {
   position: fixed;
   inset: 0;
