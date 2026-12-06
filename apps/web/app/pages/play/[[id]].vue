@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core';
+import { isActivatable, isTyping } from '@/domain/keys';
 import { useI18n } from 'vue-i18n';
 import { ApiError } from '@/api/client';
 import BaseDialog from '@/components/BaseDialog.vue';
@@ -42,7 +43,6 @@ const confirmNew = ref(false);
 /** Pastille « Grille effacée · Annuler » (l'effacement est annulable, donc sans modale). */
 const erasedToast = ref(false);
 let erasedTimer: ReturnType<typeof setTimeout> | undefined;
-const settingsOpen = useState('settings-open', () => false);
 const liking = ref(false);
 
 const journey = useJourney();
@@ -339,28 +339,40 @@ onBeforeUnmount(() => {
   clearTimeout(erasedTimer);
 });
 
-// Raccourcis clavier (hors champs de saisie et fenêtres ouvertes).
+// Raccourcis clavier (hors champs de saisie et fenêtres ouvertes). Les déplacements et le tracé
+// sont dans le plateau ; ici : historique, outil, indice, navigation. « ? » est dans la mise en page.
 useEventListener('keydown', (event: KeyboardEvent) => {
-  if (event.defaultPrevented || event.altKey) return;
-  const target = event.target as HTMLElement | null;
-  if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
-  if (document.querySelector('dialog[open]')) return;
+  if (event.defaultPrevented || event.altKey || event.isComposing) return;
+  if (isTyping(event.target) || document.querySelector('dialog[open]')) return;
   const key = event.key.toLowerCase();
   const mod = event.ctrlKey || event.metaKey;
   if (mod && key === 'z') {
     event.preventDefault();
     if (event.shiftKey) game.redo();
     else game.undo();
-  } else if (mod && key === 'y') {
+    return;
+  }
+  if (mod && key === 'y') {
     event.preventDefault();
     game.redo();
-  } else if (!mod && key === 't') {
-    toggleTool();
-  } else if (!mod && key === 'h') {
-    game.askHint();
-  } else if (!mod && event.key === '?') {
-    settingsOpen.value = true;
+    return;
   }
+  if (mod || !puzzle.value) return;
+
+  // Grille résolue : la barre de fin se pilote au clavier (Entrée continue, M ramène à la carte).
+  if (game.won.value) {
+    if (key === 'enter' && !isActivatable(event.target)) {
+      event.preventDefault();
+      void (afterWin.value ? continueJourney() : next());
+    } else if (key === 'm' && journeyMode.value) void navigateTo(localePath('journey'));
+    else if (key === 'n' && !journeyMode.value) next();
+    return;
+  }
+  if (key === 't') toggleTool();
+  else if (key === 'h') game.askHint();
+  else if (key === 'escape' && game.hint.value) game.dismissHint();
+  else if (key === 'n' && !journeyMode.value) askNew();
+  else if (key === 'm' && journeyMode.value) void navigateTo(localePath('journey'));
 });
 
 async function toggleLike() {
@@ -490,85 +502,115 @@ useSeoMeta({
         @done="chapterGaze = false"
       />
 
-      <!-- Grille résolue : une barre, pas une fenêtre — l'image reste visible et rien ne bloque. -->
+      <!-- Grille résolue : une barre, pas une fenêtre — l'image reste visible et rien ne bloque.
+           Sur grand écran, c'est une fiche compacte centrée : les actions gardent leur taille. -->
       <div
         v-if="puzzle && game.won.value"
-        class="flex shrink-0 flex-col gap-3 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] short:w-64 short:justify-center"
+        class="flex shrink-0 flex-col px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] roomy:pb-6 short:w-64 short:justify-center"
         role="status"
       >
-        <div class="flex items-center gap-3">
-          <div class="w-12 shrink-0"><WinReveal :map="puzzle.map" :round="roundIndex" /></div>
-          <div class="min-w-0">
-            <p class="font-semibold">
-              {{ t('win.title') }}
-              <StarRating v-if="earned" :stars="earned" class="ml-1 align-middle" />
-              <span class="font-normal text-slate-500 dark:text-slate-400">
-                · {{ t('game.winBar', { time: formatDuration(game.elapsed.value) }) }}
-              </span>
-            </p>
-            <p class="text-xs text-slate-500 italic dark:text-slate-400">
-              {{ game.mistakes.value === 0 ? t('win.whisperClean') : t('win.whisperDirty') }}
-            </p>
+        <div
+          class="win-card flex w-full flex-col gap-3 roomy:mx-auto roomy:max-w-xl roomy:gap-4 roomy:rounded-3xl roomy:border roomy:border-slate-200 roomy:bg-white/90 roomy:p-4 roomy:shadow-xl roomy:backdrop-blur dark:roomy:border-slate-700 dark:roomy:bg-slate-900/90"
+        >
+          <div class="flex items-center gap-3 roomy:gap-4">
+            <div class="w-12 shrink-0 roomy:w-16">
+              <WinReveal :map="puzzle.map" :round="roundIndex" />
+            </div>
+            <div class="min-w-0">
+              <p class="font-semibold roomy:text-lg">
+                {{ t('win.title') }}
+                <StarRating v-if="earned" :stars="earned" class="ml-1 align-middle" />
+                <span class="font-normal text-slate-500 dark:text-slate-400">
+                  · {{ t('game.winBar', { time: formatDuration(game.elapsed.value) }) }}
+                </span>
+              </p>
+              <p class="text-xs text-slate-500 italic roomy:text-sm dark:text-slate-400">
+                {{ game.mistakes.value === 0 ? t('win.whisperClean') : t('win.whisperDirty') }}
+              </p>
+            </div>
           </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <button
-            v-if="!puzzle.local && auth.isLoggedIn"
-            type="button"
-            class="btn px-3"
-            :disabled="liking"
-            :aria-pressed="puzzle.likedByMe"
-            :aria-label="puzzle.likedByMe ? t('win.liked') : t('win.like')"
-            :title="puzzle.likedByMe ? t('win.liked') : t('win.like')"
-            @click="toggleLike"
-          >
-            <Icon
-              name="heart"
-              :filled="puzzle.likedByMe"
-              :class="puzzle.likedByMe ? 'text-red-500' : ''"
-            />
-            <span class="tabular-nums">{{ puzzle.likes }}</span>
-          </button>
-          <NuxtLink
-            v-else-if="!puzzle.local"
-            :to="localePath('login')"
-            class="ghost"
-            :aria-label="t('win.loginToLike')"
-            :title="t('win.loginToLike')"
-          >
-            <Icon name="heart" />
-          </NuxtLink>
-          <button
-            type="button"
-            class="ghost"
-            :aria-label="t('game.reset')"
-            :title="t('game.reset')"
-            data-silent
-            @click="erase"
-          >
-            <Icon name="reset" />
-          </button>
-          <NuxtLink
-            v-if="afterWin?.level"
-            :to="localePath('journey')"
-            class="ghost"
-            :aria-label="t('journey.toMap')"
-            :title="t('journey.toMap')"
-          >
-            <Icon name="map" />
-          </NuxtLink>
-          <button
-            v-if="afterWin"
-            type="button"
-            class="btn btn-primary flex-1"
-            autofocus
-            @click="continueJourney"
-          >
-            <Icon :name="afterWin.level ? 'pencil' : 'map'" /> {{ afterWin.label }}
-          </button>
-          <button v-else type="button" class="btn btn-primary flex-1" autofocus @click="next">
-            <Icon name="shuffle" /> {{ t('game.next') }}
-          </button>
+          <div class="flex items-center gap-2 roomy:justify-between">
+            <div class="flex items-center gap-1">
+              <button
+                v-if="!puzzle.local && auth.isLoggedIn"
+                type="button"
+                class="btn px-3"
+                :disabled="liking"
+                :aria-pressed="puzzle.likedByMe"
+                :aria-label="puzzle.likedByMe ? t('win.liked') : t('win.like')"
+                :title="puzzle.likedByMe ? t('win.liked') : t('win.like')"
+                @click="toggleLike"
+              >
+                <Icon
+                  name="heart"
+                  :filled="puzzle.likedByMe"
+                  :class="puzzle.likedByMe ? 'text-red-500' : ''"
+                />
+                <span class="tabular-nums">{{ puzzle.likes }}</span>
+              </button>
+              <NuxtLink
+                v-else-if="!puzzle.local"
+                :to="localePath('login')"
+                class="ghost"
+                :aria-label="t('win.loginToLike')"
+                :title="t('win.loginToLike')"
+              >
+                <Icon name="heart" />
+              </NuxtLink>
+              <button
+                type="button"
+                class="ghost"
+                :aria-label="t('game.reset')"
+                :title="t('game.reset')"
+                data-silent
+                @click="erase"
+              >
+                <Icon name="reset" />
+              </button>
+              <!-- Petit écran : une icône ; grand écran : le bouton « Carte » est à droite. -->
+              <span v-if="afterWin?.level" class="roomy:hidden">
+                <NuxtLink
+                  :to="localePath('journey')"
+                  class="ghost"
+                  :aria-label="t('journey.toMap')"
+                  :title="t('journey.toMap')"
+                >
+                  <Icon name="map" />
+                </NuxtLink>
+              </span>
+            </div>
+            <div class="flex min-w-0 flex-1 items-center gap-2 roomy:flex-none">
+              <NuxtLink
+                v-if="afterWin?.level"
+                :to="localePath('journey')"
+                class="btn hidden roomy:inline-flex"
+                :title="`${t('journey.toMap')} (M)`"
+              >
+                <Icon name="map" /> {{ t('journey.mapShort') }}
+                <kbd class="key-hint">M</kbd>
+              </NuxtLink>
+              <button
+                v-if="afterWin"
+                type="button"
+                class="btn btn-primary flex-1 roomy:flex-none roomy:px-5"
+                autofocus
+                @click="continueJourney"
+              >
+                <Icon :name="afterWin.level ? 'pencil' : 'map'" /> {{ afterWin.label }}
+                <kbd class="key-hint">↵</kbd>
+              </button>
+              <button
+                v-else
+                type="button"
+                class="btn btn-primary flex-1 roomy:flex-none roomy:px-5"
+                autofocus
+                @click="next"
+              >
+                <Icon name="shuffle" /> {{ t('game.next') }}
+                <kbd class="key-hint">↵</kbd>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -583,7 +625,7 @@ useSeoMeta({
           class="ghost select-none"
           :disabled="!game.board.canUndo.value && !game.canUndoClear.value"
           :aria-label="t('game.undo')"
-          :title="t('game.undo')"
+          :title="`${t('game.undo')} (Ctrl+Z)`"
           data-silent
           @pointerdown="undoDown"
           @pointerup="stopHold"
@@ -598,7 +640,7 @@ useSeoMeta({
           class="ghost"
           :disabled="!game.board.canRedo.value"
           :aria-label="t('game.redo')"
-          :title="t('game.redo')"
+          :title="`${t('game.redo')} (Ctrl+Y)`"
           data-silent
           @click="game.redo()"
         >
@@ -620,35 +662,46 @@ useSeoMeta({
           class="ghost"
           :class="game.hint.value ? 'text-amber-500 dark:text-amber-400' : ''"
           :aria-label="game.hint.value ? t('hint.apply') : t('hint.ask')"
-          :title="game.hint.value ? t('hint.apply') : t('hint.ask')"
+          :title="`${game.hint.value ? t('hint.apply') : t('hint.ask')} (H)`"
           data-silent
           @click="game.askHint()"
         >
           <Icon name="bulb" :filled="!!game.hint.value" />
         </button>
-        <!-- Un seul bouton : il affiche l'outil actif et bascule vers l'autre au toucher. -->
+        <!-- Un seul bouton : il affiche l'outil actif et bascule vers l'autre au toucher.
+             Les deux libellés partagent la même cellule : la largeur ne bouge jamais. -->
         <button
           type="button"
-          class="btn mx-1 min-w-28 short:mx-0 short:min-w-0 short:px-2"
+          class="btn mx-1 short:mx-0 short:px-2"
           :aria-label="
             t('game.toolTo', {
               tool: t(game.board.tool.value === 'filled' ? 'game.cross' : 'game.fill'),
             })
           "
-          :title="t('game.tool')"
+          :title="`${t('game.tool')} (T)`"
           @click="toggleTool"
         >
           <Icon :name="game.board.tool.value === 'filled' ? 'pencil' : 'x'" />
-          <span class="short:hidden">{{
-            t(game.board.tool.value === 'filled' ? 'game.fill' : 'game.cross')
-          }}</span>
+          <span class="grid short:hidden" aria-hidden="true">
+            <span
+              class="col-start-1 row-start-1 text-center"
+              :class="{ invisible: game.board.tool.value !== 'filled' }"
+              >{{ t('game.fill') }}</span
+            >
+            <span
+              class="col-start-1 row-start-1 text-center"
+              :class="{ invisible: game.board.tool.value === 'filled' }"
+              >{{ t('game.cross') }}</span
+            >
+          </span>
+          <kbd class="key-hint short:hidden">T</kbd>
         </button>
         <NuxtLink
           v-if="journeyMode"
           :to="localePath('journey')"
           class="ghost"
           :aria-label="t('game.backToMap')"
-          :title="t('game.backToMap')"
+          :title="`${t('game.backToMap')} (M)`"
         >
           <Icon name="map" />
         </NuxtLink>
@@ -658,7 +711,7 @@ useSeoMeta({
           class="ghost"
           :disabled="status === 'loading'"
           :aria-label="t('game.new')"
-          :title="t('game.new')"
+          :title="`${t('game.new')} (N)`"
           @click="askNew"
         >
           <Icon name="shuffle" />
@@ -745,6 +798,17 @@ useSeoMeta({
 
 <style scoped>
 @reference '../../assets/css/main.css';
+@media (prefers-reduced-motion: no-preference) {
+  .win-card {
+    animation: win-in 0.35s ease-out both;
+  }
+}
+@keyframes win-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
 .ghost {
   @apply grid size-11 place-items-center rounded-xl text-slate-500 transition duration-150 hover:bg-slate-200/70 hover:text-ink active:scale-95 disabled:cursor-not-allowed disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-pearl;
 }

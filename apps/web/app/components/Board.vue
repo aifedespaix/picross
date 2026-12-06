@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
@@ -10,6 +11,7 @@ import {
   type Magnet,
 } from '@/domain/aim';
 import { clampPos } from '@/domain/geometry';
+import { isActivatable, isTyping, moveFromKey } from '@/domain/keys';
 import { clueStatus, getColumn, type CellState, type Grid, type Pos } from '@/domain/grid';
 import type { Tool } from '@/domain/stroke';
 import {
@@ -88,7 +90,6 @@ const boardEl = ref<HTMLElement>();
 const gridEl = ref<HTMLElement>();
 const hover = ref<Pos | null>(null);
 const cursor = ref<Pos>({ row: 0, col: 0 });
-const focused = ref(false);
 /** Le curseur clavier n'est visible que si on navigue au clavier (pas après un clic). */
 const keyboardMode = ref(false);
 let dragging = false;
@@ -631,45 +632,81 @@ function endDrag(event?: PointerEvent) {
 }
 
 function onFocus() {
-  focused.value = true;
   // Focus obtenu au clavier (Tab) : on affiche le curseur tout de suite.
   if (gridEl.value?.matches(':focus-visible')) keyboardMode.value = true;
 }
 
 // --- Clavier --------------------------------------------------------------
+// Écouté sur la fenêtre : le curseur répond sans qu'il faille d'abord cliquer ou tabuler sur la
+// grille (après un clic sur un bouton, le focus n'y est plus). Le gestionnaire de la grille reste
+// branché pour le lecteur d'écran ; un événement déjà traité n'est jamais rejoué.
+/** Trait tracé au clavier : Maj maintenu pendant les déplacements (comme un glissé à la souris). */
+let keyStroke = false;
+function endKeyStroke() {
+  if (!keyStroke) return;
+  keyStroke = false;
+  emit('strokeEnd');
+}
+
+function activeTool(): Tool {
+  return props.tool === 'crossed' && props.allowCross ? 'crossed' : 'filled';
+}
+
 function onKeyDown(event: KeyboardEvent) {
-  if (!props.interactive) return;
-  keyboardMode.value = true;
+  if (!props.interactive || event.defaultPrevented || event.isComposing) return;
+  if (isTyping(event.target) || document.querySelector('dialog[open]')) return;
   const { row, col } = cursor.value;
   const key = event.key.toLowerCase();
-  const move = (dRow: number, dCol: number) => {
-    cursor.value = clampPos({ row: row + dRow, col: col + dCol }, width.value, height.value);
-    event.preventDefault();
-  };
+  const step = moveFromKey(event);
+  const slider = (event.target as HTMLElement | null)?.getAttribute?.('role') === 'slider';
 
-  if (key === 'arrowup') move(-1, 0);
-  else if (key === 'arrowdown') move(1, 0);
-  else if (key === 'arrowleft') move(0, -1);
-  else if (key === 'arrowright') move(0, 1);
-  else if (key === ' ' || key === 'enter') {
-    emit(
-      'cellAction',
-      cursor.value,
-      props.tool === 'crossed' && props.allowCross ? 'crossed' : 'filled',
-    );
+  if (step && !(slider && key.startsWith('arrow'))) {
+    keyboardMode.value = true;
+    const next = clampPos({ row: row + step[0], col: col + step[1] }, width.value, height.value);
     event.preventDefault();
-  } else if (key === 'x' && props.allowCross) {
+    if (event.shiftKey) {
+      if (!keyStroke) {
+        keyStroke = true;
+        emit('strokeStart', cursor.value, activeTool());
+      }
+      if (next.row !== row || next.col !== col) emit('strokeMove', next);
+    } else endKeyStroke();
+    cursor.value = next;
+    return;
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    if (key === 'z' && !event.shiftKey && (event.ctrlKey || event.metaKey)) {
+      emit('undo');
+      event.preventDefault();
+    }
+    return;
+  }
+  // Entrée / Espace sur un bouton ou un lien : c'est à lui d'agir.
+  const own = isActivatable(event.target);
+  if ((key === ' ' || key === 'enter') && !own) {
+    keyboardMode.value = true;
+    emit('cellAction', cursor.value, activeTool());
+    event.preventDefault();
+  } else if (key === 'x' && props.allowCross && !own) {
+    keyboardMode.value = true;
     emit('cellAction', cursor.value, 'crossed');
     event.preventDefault();
-  } else if (key === 'backspace' || key === 'delete') {
+  } else if ((key === 'backspace' || key === 'delete') && !own) {
+    keyboardMode.value = true;
     const state = props.cells[row]?.[col];
     if (state && state !== 'blank') emit('cellAction', cursor.value, state);
     event.preventDefault();
-  } else if (key === 'z' && (event.ctrlKey || event.metaKey) && !event.shiftKey) {
-    emit('undo');
-    event.preventDefault();
   }
 }
+
+function onKeyUp(event: KeyboardEvent) {
+  if (event.key === 'Shift') endKeyStroke();
+}
+
+useEventListener(window, 'keydown', onKeyDown);
+useEventListener(window, 'keyup', onKeyUp);
+useEventListener(window, 'blur', endKeyStroke);
+onBeforeUnmount(endKeyStroke);
 
 // --- Rendu des cases ------------------------------------------------------
 function cellClass(state: CellState, row: number, col: number): string[] {
@@ -692,7 +729,12 @@ function cellClass(state: CellState, row: number, col: number): string[] {
   if (row > 0 && row % 5 === 0) classes.push('mt-[2px]');
   if (magnet.value.row === row && magnet.value.col === col)
     classes.push('relative z-10 outline-2 -outline-offset-2 outline-sky-500');
-  if (focused.value && keyboardMode.value && cursor.value.row === row && cursor.value.col === col)
+  if (
+    keyboardMode.value &&
+    props.interactive &&
+    cursor.value.row === row &&
+    cursor.value.col === col
+  )
     classes.push('relative z-10 outline-2 -outline-offset-2 outline-demon');
   return classes;
 }
@@ -771,7 +813,6 @@ const stateLabel = (state: CellState) => t(`game.state.${state}`);
           @contextmenu.prevent
           @keydown="onKeyDown"
           @focus="onFocus"
-          @blur="focused = false"
         >
           <div v-for="(line, row) in cells" :key="row" role="row" class="contents">
             <div

@@ -153,6 +153,9 @@ function label(node: Node): string {
 .node {
   @apply absolute grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 transition duration-150 active:scale-95;
 }
+.node:focus-visible {
+  @apply outline-2 outline-offset-[11px] outline-sky-500;
+}
 .node.is-boss {
   @apply size-[5.25rem] border-[3px];
 }

@@ -16,7 +16,8 @@
     "main": "Navigation principale",
     "account": "Mon compte",
     "home": "Accueil",
-    "journey": "Parcours"
+    "journey": "Parcours",
+    "help": "Raccourcis et gestes"
   },
   "common": {
     "cancel": "Annuler",
@@ -43,7 +44,7 @@
     "next": "Grille suivante",
     "random": "Grille au hasard",
     "new": "Nouvelle",
-    "boardLabel": "Grille de picross, {width} colonnes par {height} lignes. Flèches pour se déplacer, espace pour remplir, X pour marquer, Ctrl+Z pour annuler.",
+    "boardLabel": "Grille de picross, {width} colonnes par {height} lignes. Flèches (ou Z Q S D) pour se déplacer, espace pour remplir, X pour marquer, Ctrl+Z pour annuler, point d’interrogation pour l’aide.",
     "cell": "ligne {row}, colonne {col}",
     "state": {
       "blank": "vide",
@@ -156,8 +157,7 @@
     "tabs": {
       "display": "Affichage",
       "game": "Jeu",
-      "audio": "Audio",
-      "keys": "Clavier"
+      "audio": "Audio"
     },
     "presets": {
       "label": "Préréglages audio",
@@ -185,14 +185,6 @@
     "haptics": "Vibrations",
     "leftHanded": "Mode gaucher",
     "leftHandedHint": "Place les commandes du côté de la main gauche.",
-    "shortcuts": "Raccourcis clavier",
-    "keyUndo": "Annuler",
-    "keyRedo": "Rétablir",
-    "keyTool": "Basculer remplir / croix",
-    "keyMove": "Déplacer le curseur",
-    "keyFill": "Remplir la case",
-    "keyCross": "Marquer la case",
-    "keyHelp": "Ouvrir les réglages",
     "assist": "Aide au marquage",
     "assistModes": {
       "off": "Aucune",
@@ -203,8 +195,7 @@
       "off": "Vous marquez toutes les croix vous-même.",
       "simple": "Marque les cases restantes d’une ligne ou colonne résolue.",
       "assisted": "Marque aussi les cases rendues impossibles par vos cases pleines. Aucune case pleine n’est révélée."
-    },
-    "keyHint": "Demander un indice"
+    }
   },
   "errors": {
     "email": "Entrez une adresse email valide.",
@@ -430,7 +421,8 @@
         "title": "Parcours parfait.",
         "text": "{stars} étoiles sur {max} : chaque grille résolue, sans une seule faute. Le démon vous salue."
       }
-    }
+    },
+    "mapShort": "Carte"
   },
   "hint": {
     "ask": "Indice (H)",
@@ -465,6 +457,90 @@
     "reveal": {
       "row": "Plus de déduction simple : voici une case de la ligne {n}.",
       "col": "Plus de déduction simple : voici une case de la colonne {n}."
+    }
+  },
+  "shortcuts": {
+    "title": "Raccourcis et gestes",
+    "open": "Raccourcis et gestes",
+    "tabs": {
+      "label": "Appareil",
+      "keyboard": "Clavier et souris",
+      "touch": "Tactile"
+    },
+    "detected": "Détecté : {device}. Changez d’onglet pour voir l’autre.",
+    "k": {
+      "space": "Espace",
+      "enter": "Entrée",
+      "back": "Retour arrière",
+      "esc": "Échap",
+      "shift": "Maj",
+      "pageUp": "Page ↑",
+      "pageDown": "Page ↓",
+      "or": "ou",
+      "wheel": "Molette",
+      "leftClick": "Clic gauche",
+      "rightClick": "Clic droit",
+      "drag": "Glisser",
+      "click": "Clic",
+      "tap": "Toucher",
+      "pinch": "Pincer",
+      "hold": "Appui long",
+      "twoFingers": "Deux doigts"
+    },
+    "groups": {
+      "board": "Sur la grille",
+      "mouse": "À la souris",
+      "win": "Grille résolue",
+      "map": "Carte du parcours",
+      "everywhere": "Partout",
+      "draw": "Dessiner",
+      "zoom": "Grandes grilles et zoom",
+      "controls": "Commandes"
+    },
+    "row": {
+      "move": "Déplacer le curseur",
+      "trace": "Tracer une ligne en se déplaçant (maintenir)",
+      "fill": "Remplir la case (ou la marquer, si l’outil croix est actif)",
+      "cross": "Marquer la case d’une croix",
+      "clear": "Vider la case",
+      "tool": "Basculer entre remplir et croix",
+      "hint": "Demander un indice (une 2ᵉ fois : l’appliquer)",
+      "undo": "Annuler",
+      "redo": "Rétablir",
+      "newGrid": "Nouvelle grille",
+      "toMap": "Retour à la carte",
+      "closeHint": "Fermer l’indice",
+      "mouseFill": "Remplir la case",
+      "mouseCross": "Marquer d’une croix",
+      "mouseDrag": "Tracer une ligne droite : le trait se verrouille sur la ligne ou la colonne",
+      "mouseClue": "Cliquer un indice : la ligne ou la colonne attire le prochain clic",
+      "mouseZoom": "Zoomer (ou pincer le pavé tactile)",
+      "mousePan": "Déplacer la vue quand on a zoomé",
+      "winNext": "Continuer (grille suivante ou carte)",
+      "winMap": "Retour à la carte",
+      "winNew": "Grille suivante (hors parcours)",
+      "mapMove": "Choisir une grille",
+      "mapOpen": "Ouvrir la fiche de la grille choisie",
+      "mapPlay": "Jouer la fiche ouverte",
+      "mapContinue": "Continuer là où vous en êtes",
+      "mapChapter": "Chapitre précédent / suivant",
+      "mapFilter": "Filtrer les grilles à améliorer",
+      "mapClose": "Fermer la fiche",
+      "help": "Ouvrir cette fenêtre",
+      "closeDialog": "Fermer une fenêtre",
+      "tapFill": "Toucher une case : la remplir",
+      "tapTool": "Bouton Remplir / Marquer : change l’outil, le toucher suivant pose une croix",
+      "drag": "Glisser : tracer une ligne droite, verrouillée sur la ligne ou la colonne",
+      "clue": "Toucher un indice : la ligne ou la colonne attire le toucher suivant, même un peu à côté",
+      "pinch": "Pincer ou écarter deux doigts : zoomer et déplacer la vue",
+      "slider": "Curseur de zoom (grandes grilles) : le glisser, ou toucher + et −",
+      "minimap": "Mini-carte : toucher ou glisser pour aller ailleurs",
+      "panZoomed": "Quand on a zoomé, glisser sur la grille déplace la vue",
+      "holdDraw": "Quand on a zoomé, rester appuyé un instant (le téléphone vibre) puis glisser : on dessine",
+      "edge": "En traçant près du bord, la grille défile toute seule",
+      "undoHold": "Annuler : maintenir pour remonter l’historique",
+      "hintTouch": "Ampoule : un indice, puis Appliquer pour jouer le coup",
+      "leftHand": "Mode gaucher (réglages) : commandes du côté gauche"
     }
   }
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core';
 import { useI18n } from 'vue-i18n';
 import BaseDialog from '@/components/BaseDialog.vue';
 import DifficultyBadge from '@/components/DifficultyBadge.vue';
@@ -12,6 +13,8 @@ import { useJourney } from '@/composables/useJourney';
 import { useMusic } from '@/composables/useMusic';
 import { chapterDone, findStep, levelStatus, type Level, type StepView } from '@/domain/journey';
 import { clearJourneyFocus, getJourneyFocus } from '@/domain/journeyFocus';
+import { pickNeighbor } from '@/domain/journeyNav';
+import { isActivatable, isTyping, moveFromKey } from '@/domain/keys';
 import { formatDuration } from '@/utils/format';
 import { scrollToCenter, scrollToStart } from '@/utils/scroll';
 
@@ -163,6 +166,59 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(tracking);
   ctaObserver?.disconnect();
   nodeObserver?.disconnect();
+});
+
+// --- Clavier : tout se joue sans souris. ---------------------------------------------------
+// Flèches ou ZQSD / WASD : passer d'une grille à l'autre (Entrée ouvre sa fiche, puis Entrée la joue).
+// C : continuer là où l'on en est. Page ↑ / Page ↓ : chapitre précédent / suivant. F : filtre.
+function nodeButtons(): HTMLButtonElement[] {
+  return [...document.querySelectorAll<HTMLButtonElement>('button.node')];
+}
+function moveNodeFocus(direction: 'up' | 'down' | 'left' | 'right') {
+  const nodes = nodeButtons();
+  const active = document.activeElement as HTMLElement | null;
+  const from = active && nodes.includes(active as HTMLButtonElement) ? active : null;
+  // Première touche : on se place sur la prochaine grille à jouer (sinon la première).
+  const start =
+    from ??
+    (currentLevel.value && document.getElementById(`node-${currentLevel.value.slug}`)) ??
+    nodes[0];
+  if (!start) return;
+  if (!from) return start.focus();
+  const target = pickNeighbor(
+    start.getBoundingClientRect(),
+    nodes
+      .filter((node) => node !== start)
+      .map((node) => ({ node, box: node.getBoundingClientRect() })),
+    direction,
+  );
+  target?.node.focus();
+}
+function stepChapter(delta: number) {
+  const open = chapters.map((chapter) => chapter.index).filter(isOpen);
+  const target = Math.min(Math.max(viewedChapter.value + delta, open[0] ?? 0), open.at(-1) ?? 0);
+  goChapter(target);
+}
+
+useEventListener('keydown', (event: KeyboardEvent) => {
+  if (!ready.value || placing.value || event.defaultPrevented || event.isComposing) return;
+  if (isTyping(event.target) || document.querySelector('dialog[open]')) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const key = event.key.toLowerCase();
+  const step = moveFromKey(event);
+  if (step) {
+    event.preventDefault();
+    moveNodeFocus(step[0] < 0 ? 'up' : step[0] > 0 ? 'down' : step[1] < 0 ? 'left' : 'right');
+  } else if (key === 'c' || (key === 'enter' && !isActivatable(event.target))) {
+    if (!currentLevel.value) return;
+    event.preventDefault();
+    void play(currentLevel.value);
+  } else if (key === 'pageup' || key === 'pagedown') {
+    event.preventDefault();
+    stepChapter(key === 'pageup' ? -1 : 1);
+  } else if (key === 'f' && toImprove.value.size > 0) {
+    improveOn.value = !improveOn.value;
+  }
 });
 
 function locateNext() {
@@ -318,6 +374,7 @@ useSeoMeta({
                 ? t('journey.start')
                 : t('journey.continue')
           }}
+          <kbd class="key-hint">C</kbd>
         </button>
       </div>
       <p class="mt-4 text-sm">
@@ -351,6 +408,7 @@ useSeoMeta({
             <Icon name="star" :filled="improveOn" class="size-4" />
             {{ t('journey.toImprove') }}
             <span class="tabular-nums opacity-70">{{ toImprove.size }}</span>
+            <kbd class="key-hint">F</kbd>
           </button>
           <span
             v-if="toImprove.size > 0"

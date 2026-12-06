@@ -3,9 +3,11 @@ import AppFooter from '@/components/AppFooter.vue';
 import AppTabBar from '@/components/AppTabBar.vue';
 import AppHeader from '@/components/AppHeader.vue';
 import SettingsDialog from '@/components/SettingsDialog.vue';
+import ShortcutsDialog from '@/components/ShortcutsDialog.vue';
 
 const { t } = useI18n();
 const settingsOpen = ref(false);
+const shortcutsOpen = useShortcutsDialog();
 const corruption = useCorruptionStore();
 </script>
 
@@ -19,10 +21,11 @@ const corruption = useCorruptionStore();
     >
       {{ t('app.skip') }}
     </a>
-    <AppHeader @open-settings="settingsOpen = true" />
+    <AppHeader @open-settings="settingsOpen = true" @open-help="shortcutsOpen = true" />
     <main id="main" class="flex-1"><slot /></main>
     <AppFooter />
     <AppTabBar />
     <SettingsDialog :open="settingsOpen" @close="settingsOpen = false" />
+    <ShortcutsDialog :open="shortcutsOpen" @close="shortcutsOpen = false" />
   </div>
 </template>

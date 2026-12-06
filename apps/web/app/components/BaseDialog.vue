@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useSound } from '@/composables/useSound';
 import Icon from './Icon.vue';
 
-const props = defineProps<{ open: boolean; title: string }>();
+const props = defineProps<{ open: boolean; title: string; wide?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 const dialog = ref<HTMLDialogElement>();
@@ -41,7 +41,8 @@ function onBackdropClick(event: MouseEvent) {
   <dialog
     ref="dialog"
     :aria-labelledby="titleId"
-    class="m-auto max-h-[90dvh] w-[min(92vw,26rem)] overflow-y-auto rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-ink/50 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+    class="m-auto max-h-[90dvh] overflow-y-auto rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-ink/50 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+    :class="wide ? 'w-[min(94vw,34rem)]' : 'w-[min(92vw,26rem)]'"
     @cancel.prevent="emit('close')"
     @click="onBackdropClick"
   >

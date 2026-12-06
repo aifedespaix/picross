@@ -10,6 +10,10 @@ vi.mock('@/utils/haptics', () => ({ vibrate: vi.fn() }));
 
 const i18n = createI18n({ legacy: false, locale: 'fr', messages: { fr } } as never);
 
+const mounted: { unmount: () => void }[] = [];
+// Le plateau écoute la fenêtre : un plateau oublié répondrait encore aux touches du test suivant.
+afterEach(() => mounted.splice(0).forEach((wrapper) => wrapper.unmount()));
+
 function mountBoard(props: Partial<InstanceType<typeof Board>['$props']> = {}) {
   const wrapper = mount(Board, {
     global: { plugins: [i18n] },
@@ -24,6 +28,7 @@ function mountBoard(props: Partial<InstanceType<typeof Board>['$props']> = {}) {
       ...props,
     },
   });
+  mounted.push(wrapper);
   const grid = wrapper.get('[role=grid]').element;
   // happy-dom ne fait pas de mise en page : on simule un plateau de 400×400 px à l'origine.
   grid.getBoundingClientRect = () =>
@@ -196,6 +201,50 @@ describe('Board', () => {
     const editor = mountBoard({ allowCross: false });
     editor.get('[role=grid]').element.dispatchEvent(pointer('pointerdown', 10, 10, { button: 2 }));
     expect(editor.emitted('strokeStart')?.[0]?.[1]).toBe('filled');
+  });
+
+  it('répond au clavier sans que la grille ait le focus (flèches, puis ZQSD / WASD)', async () => {
+    const wrapper = mountBoard();
+    const press = (init: KeyboardEventInit) =>
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+      );
+    press({ key: 'ArrowRight', code: 'ArrowRight' });
+    // AZERTY : la touche W physique donne « z » (monter) ; QWERTY : « w ».
+    press({ key: 'd', code: 'KeyD' });
+    press({ key: 's', code: 'KeyS' });
+    press({ key: ' ' });
+    press({ key: 'z', code: 'KeyW' });
+    press({ key: 'Enter' });
+    expect(wrapper.emitted('cellAction')).toEqual([
+      [{ row: 1, col: 2 }, 'filled'],
+      [{ row: 0, col: 2 }, 'filled'],
+    ]);
+  });
+
+  it('ne prend pas Ctrl+S ni la saisie de texte pour des déplacements', async () => {
+    const wrapper = mountBoard();
+    const input = document.createElement('input');
+    document.body.append(input);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', bubbles: true }));
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true }),
+    );
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(wrapper.emitted('cellAction')).toEqual([[{ row: 0, col: 0 }, 'filled']]);
+    input.remove();
+  });
+
+  it('trace une ligne au clavier avec Maj maintenu', async () => {
+    const wrapper = mountBoard();
+    const press = (type: string, init: KeyboardEventInit) =>
+      window.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
+    press('keydown', { key: 'ArrowRight', shiftKey: true });
+    press('keydown', { key: 'ArrowRight', shiftKey: true });
+    press('keyup', { key: 'Shift' });
+    expect(wrapper.emitted('strokeStart')).toEqual([[{ row: 0, col: 0 }, 'filled']]);
+    expect(wrapper.emitted('strokeMove')).toEqual([[{ row: 0, col: 1 }], [{ row: 0, col: 2 }]]);
+    expect(wrapper.emitted('strokeEnd')).toHaveLength(1);
   });
 
   it('est utilisable au clavier', async () => {

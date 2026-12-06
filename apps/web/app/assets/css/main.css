@@ -6,6 +6,12 @@
 /* Téléphone en paysage : peu de hauteur, la barre de commandes passe sur le côté. */
 @custom-variant short (@media (orientation: landscape) and (max-height: 32rem));
 
+/* Souris + clavier : on peut afficher les raccourcis. */
+@custom-variant fine (@media (hover: hover) and (pointer: fine));
+
+/* Assez de place pour une vraie fiche de fin de partie (pas un téléphone, même en paysage). */
+@custom-variant roomy (@media (min-width: 40rem) and (min-height: 32.01rem));
+
 @theme {
   /* Palette tirée du logo : le noir du trait, le blanc du chien, le rouge de ses yeux.
      Règle d'or : le rouge « démon » reste rare (accent, jamais un aplat). */
@@ -87,6 +93,10 @@
   }
   .btn-danger {
     @apply border-red-300 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950;
+  }
+  /* Pastille de raccourci : seulement avec une souris et un clavier, jamais au doigt. */
+  .key-hint {
+    @apply hidden rounded-md border border-current/25 px-1.5 py-px font-sans text-[11px] leading-snug font-medium opacity-60 fine:inline-block;
   }
   .btn-icon {
     @apply min-h-10 min-w-10 px-2;

@@ -4,7 +4,7 @@ import logoUrl from '@/assets/picross-icon.svg';
 import { useAuthStore } from '@/stores/auth';
 import Icon, { type IconName } from './Icon.vue';
 
-defineEmits<{ openSettings: [] }>();
+defineEmits<{ openSettings: []; openHelp: [] }>();
 const { t } = useI18n();
 const localePath = useLocalePath();
 const auth = useAuthStore();
@@ -60,6 +60,16 @@ const items = computed<NavItem[]>(() => [
 
       <span class="flex-1 sm:hidden" aria-hidden="true" />
       <SoundToggle class="btn btn-icon border-transparent bg-transparent shadow-none" />
+      <button
+        type="button"
+        class="btn btn-icon border-transparent bg-transparent shadow-none"
+        :aria-label="t('nav.help')"
+        :title="`${t('nav.help')} (?)`"
+        data-silent
+        @click="$emit('openHelp')"
+      >
+        <Icon name="help" />
+      </button>
       <button
         type="button"
         class="btn btn-icon border-transparent bg-transparent shadow-none"

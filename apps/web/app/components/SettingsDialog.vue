@@ -15,20 +15,10 @@ const canVibrate = ref(false);
 onMounted(() => {
   canVibrate.value = hasVibration();
 });
-const shortcuts = [
-  ['Ctrl + Z', 'settings.keyUndo'],
-  ['Ctrl + Y', 'settings.keyRedo'],
-  ['T', 'settings.keyTool'],
-  ['← ↑ ↓ →', 'settings.keyMove'],
-  ['Espace', 'settings.keyFill'],
-  ['X', 'settings.keyCross'],
-  ['H', 'settings.keyHint'],
-  ['?', 'settings.keyHelp'],
-] as const;
 const THEMES: ThemeChoice[] = ['system', 'light', 'dark'];
 
-/** Onglets : la fenêtre ne montre qu'un thème à la fois (affichage, jeu, audio, clavier). */
-const TABS = ['display', 'game', 'audio', 'keys'] as const;
+/** Onglets : la fenêtre ne montre qu'un thème à la fois (affichage, jeu, audio). */
+const TABS = ['display', 'game', 'audio'] as const;
 type Tab = (typeof TABS)[number];
 const tab = useState<Tab>('settings-tab', () => 'display');
 const tabButtons = ref<HTMLButtonElement[]>([]);
@@ -52,7 +42,7 @@ const preset = computed(() => matchPreset(settings.volumes, settings.mutes));
       <div
         role="tablist"
         :aria-label="t('settings.title')"
-        class="mb-4 grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
+        class="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
         @keydown="onTabKey"
       >
         <button
@@ -194,7 +184,7 @@ const preset = computed(() => matchPreset(settings.volumes, settings.mutes));
           </label>
         </template>
 
-        <template v-else-if="tab === 'audio'">
+        <template v-else>
           <div
             role="group"
             :aria-label="t('settings.presets.label')"
@@ -223,21 +213,6 @@ const preset = computed(() => matchPreset(settings.volumes, settings.mutes));
           </div>
           <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('settings.audioHint') }}</p>
         </template>
-
-        <dl
-          v-else
-          class="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2.5 text-sm text-slate-600 dark:text-slate-300"
-        >
-          <template v-for="[keys, label] in shortcuts" :key="label">
-            <dt>
-              <kbd
-                class="rounded border border-slate-300 px-1.5 py-0.5 text-xs dark:border-slate-600"
-                >{{ keys }}</kbd
-              >
-            </dt>
-            <dd>{{ t(label) }}</dd>
-          </template>
-        </dl>
       </div>
     </div>
   </BaseDialog>

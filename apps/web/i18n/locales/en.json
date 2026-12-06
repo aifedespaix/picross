@@ -16,7 +16,8 @@
     "main": "Main navigation",
     "account": "Account",
     "home": "Home",
-    "journey": "Journey"
+    "journey": "Journey",
+    "help": "Shortcuts and gestures"
   },
   "common": {
     "cancel": "Cancel",
@@ -43,7 +44,7 @@
     "next": "Next puzzle",
     "random": "Random puzzle",
     "new": "New",
-    "boardLabel": "Picross board, {width} columns by {height} rows. Arrow keys to move, space to fill, X to mark, Ctrl+Z to undo.",
+    "boardLabel": "Picross board, {width} columns by {height} rows. Arrow keys (or WASD) to move, space to fill, X to mark, Ctrl+Z to undo, question mark for help.",
     "cell": "row {row}, column {col}",
     "state": {
       "blank": "empty",
@@ -156,8 +157,7 @@
     "tabs": {
       "display": "Display",
       "game": "Game",
-      "audio": "Audio",
-      "keys": "Keyboard"
+      "audio": "Audio"
     },
     "presets": {
       "label": "Audio presets",
@@ -185,14 +185,6 @@
     "haptics": "Vibration",
     "leftHanded": "Left-handed mode",
     "leftHandedHint": "Puts the controls on the left-hand side.",
-    "shortcuts": "Keyboard shortcuts",
-    "keyUndo": "Undo",
-    "keyRedo": "Redo",
-    "keyTool": "Switch fill / cross",
-    "keyMove": "Move the cursor",
-    "keyFill": "Fill the cell",
-    "keyCross": "Mark the cell",
-    "keyHelp": "Open settings",
     "assist": "Marking help",
     "assistModes": {
       "off": "None",
@@ -203,8 +195,7 @@
       "off": "You place every cross yourself.",
       "simple": "Crosses the remaining cells of a solved row or column.",
       "assisted": "Also crosses cells ruled out by your filled cells. No filled cell is ever revealed."
-    },
-    "keyHint": "Ask for a hint"
+    }
   },
   "errors": {
     "email": "Enter a valid email address.",
@@ -430,7 +421,8 @@
         "title": "Perfect run.",
         "text": "{stars} stars out of {max}: every puzzle solved without a single slip. The demon salutes you."
       }
-    }
+    },
+    "mapShort": "Map"
   },
   "hint": {
     "ask": "Hint (H)",
@@ -465,6 +457,90 @@
     "reveal": {
       "row": "No simple deduction left: here is a cell of row {n}.",
       "col": "No simple deduction left: here is a cell of column {n}."
+    }
+  },
+  "shortcuts": {
+    "title": "Shortcuts and gestures",
+    "open": "Shortcuts and gestures",
+    "tabs": {
+      "label": "Device",
+      "keyboard": "Keyboard and mouse",
+      "touch": "Touch"
+    },
+    "detected": "Detected: {device}. Switch tabs to see the other.",
+    "k": {
+      "space": "Space",
+      "enter": "Enter",
+      "back": "Backspace",
+      "esc": "Esc",
+      "shift": "Shift",
+      "pageUp": "Page Up",
+      "pageDown": "Page Down",
+      "or": "or",
+      "wheel": "Wheel",
+      "leftClick": "Left click",
+      "rightClick": "Right click",
+      "drag": "Drag",
+      "click": "Click",
+      "tap": "Tap",
+      "pinch": "Pinch",
+      "hold": "Long press",
+      "twoFingers": "Two fingers"
+    },
+    "groups": {
+      "board": "On the grid",
+      "mouse": "With the mouse",
+      "win": "Solved grid",
+      "map": "Journey map",
+      "everywhere": "Everywhere",
+      "draw": "Drawing",
+      "zoom": "Large grids and zoom",
+      "controls": "Controls"
+    },
+    "row": {
+      "move": "Move the cursor",
+      "trace": "Draw a line while moving (hold)",
+      "fill": "Fill the cell (or cross it, if the cross tool is active)",
+      "cross": "Mark the cell with a cross",
+      "clear": "Clear the cell",
+      "tool": "Switch between fill and cross",
+      "hint": "Ask for a hint (a 2nd time: apply it)",
+      "undo": "Undo",
+      "redo": "Redo",
+      "newGrid": "New grid",
+      "toMap": "Back to the map",
+      "closeHint": "Dismiss the hint",
+      "mouseFill": "Fill the cell",
+      "mouseCross": "Mark with a cross",
+      "mouseDrag": "Draw a straight line: the stroke locks onto the row or column",
+      "mouseClue": "Click a clue: its row or column attracts your next click",
+      "mouseZoom": "Zoom (or pinch the trackpad)",
+      "mousePan": "Move the view when zoomed in",
+      "winNext": "Continue (next grid or the map)",
+      "winMap": "Back to the map",
+      "winNew": "Next grid (outside the journey)",
+      "mapMove": "Choose a grid",
+      "mapOpen": "Open the chosen grid’s card",
+      "mapPlay": "Play the open card",
+      "mapContinue": "Continue where you left off",
+      "mapChapter": "Previous / next chapter",
+      "mapFilter": "Filter the grids to improve",
+      "mapClose": "Close the card",
+      "help": "Open this window",
+      "closeDialog": "Close a window",
+      "tapFill": "Tap a cell to fill it",
+      "tapTool": "Fill / Cross button: switches tool, the next tap places a cross",
+      "drag": "Drag to draw a straight line, locked onto the row or column",
+      "clue": "Tap a clue: its row or column attracts your next tap, even slightly off",
+      "pinch": "Pinch or spread two fingers to zoom and move the view",
+      "slider": "Zoom slider (large grids): drag it, or tap + and −",
+      "minimap": "Mini-map: tap or drag to go elsewhere",
+      "panZoomed": "When zoomed in, dragging on the grid moves the view",
+      "holdDraw": "When zoomed in, keep your finger down for a moment (the phone vibrates), then drag to draw",
+      "edge": "While drawing near the edge, the grid scrolls by itself",
+      "undoHold": "Undo: hold to walk back through the history",
+      "hintTouch": "Light bulb: a hint, then Apply to play the move",
+      "leftHand": "Left-handed mode (settings): controls on the left"
     }
   }
 }
