@@ -1,4 +1,4 @@
-"""01 · L'ÉVEIL (chapitre « awakening ») — le premier pixel : tout est calme, tout est pur.
+"""01 · L'ÉVEIL (chapitre « awakening ») - le premier pixel : tout est calme, tout est pur.
 Do majeur (lydien par touches), 72 BPM, 16 mesures. Pas de batterie : plucks ronds qui respirent, nappe claire, un tic de bois.
 Variation : la mélodie change à la mesure 9 (B), revient en A avec une octave plus haut sur la dernière phrase."""
 from loop import *

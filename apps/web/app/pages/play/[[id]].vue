@@ -502,7 +502,7 @@ useSeoMeta({
         @done="chapterGaze = false"
       />
 
-      <!-- Grille résolue : une barre, pas une fenêtre — l'image reste visible et rien ne bloque.
+      <!-- Grille résolue : une barre, pas une fenêtre - l'image reste visible et rien ne bloque.
            Sur grand écran, c'est une fiche compacte centrée : les actions gardent leur taille. -->
       <div
         v-if="puzzle && game.won.value"

@@ -1,4 +1,4 @@
-"""04 · LA MEUTE (« pack ») — ils sont plusieurs, ne vous trompez pas.
+"""04 · LA MEUTE (« pack ») - ils sont plusieurs, ne vous trompez pas.
 Mi dorien, 96 BPM, 16 mesures. Pulsation douce et sourde ; plusieurs « bêtes » (cordes pincées Karplus, bois, métal) qui bouclent
 à des longueurs différentes (5, 7 et 3 pas contre la grille de 16) : l'ensemble ne retombe jamais pareil, sans jamais être dense (≤ 4 couches)."""
 from loop import *

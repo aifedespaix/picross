@@ -11,7 +11,7 @@ import { readMigrationFiles } from 'drizzle-orm/migrator';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const migrations = readMigrationFiles({ migrationsFolder: resolve(root, 'drizzle') });
 
-const out = `// Fichier généré par scripts/bundle-migrations.ts — ne pas modifier à la main.
+const out = `// Fichier généré par scripts/bundle-migrations.ts - ne pas modifier à la main.
 import type { MigrationMeta } from 'drizzle-orm/migrator';
 
 export const migrations: MigrationMeta[] = ${JSON.stringify(migrations, null, 2)};

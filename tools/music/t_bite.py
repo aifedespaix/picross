@@ -1,4 +1,4 @@
-"""06 · LA MORSURE (« bite ») — chaque erreur laisse une trace.
+"""06 · LA MORSURE (« bite ») - chaque erreur laisse une trace.
 Ré mineur, 104 BPM, 16 mesures. Première vraie pulsation : basse « voyelle » (formants) qui mord, kick sec mais rond, claps décalés,
 plucks graves en contre-temps. Le niveau reste bas et l'espace large : une morsure, pas une bagarre (L-A26)."""
 from loop import *

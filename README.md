@@ -61,7 +61,7 @@ sons, ambiance et musiques (19 pistes en 8 familles, une par chapitre du parcour
 - **105 grilles** livrées (`packages/shared/src/starters.ts`), du 5×5 au 15×15 : formes (cœur, ancre, château…),
   objets du quotidien et clins d'œil (« Réunion qui aurait pu être un mail », « Cerbère (trois fois plus gentil) »…).
   Titres en français et en anglais ; insérées au démarrage de l'API, sans doublon (`slug` stable, version dans la
-  table `meta`) — pour en ajouter : compléter `STARTER_PUZZLES` et incrémenter `STARTERS_VERSION`.
+  table `meta`) - pour en ajouter : compléter `STARTER_PUZZLES` et incrémenter `STARTERS_VERSION`.
 - **Aucune devinette** : un solveur ligne par ligne (`solver.ts`) vérifie dans les tests que chaque grille livrée se
   résout par pure logique.
 - **Difficulté** (facile / moyen / difficile / expert) calculée automatiquement par `rateDifficulty` : surface de la
@@ -100,7 +100,7 @@ apps/
       pages/           routes (index, play/[[id]], gallery, create, profile, admin, login, register)
       components/      Board (plateau), ClueLine, HeroBoard, AppHeader/Footer, dialogues…
       composables/     useBoard (état du plateau), usePlayableGame, useApi, useFormErrors, useSound
-      domain/          logique pure du jeu (grille, traits, victoire) — testée, sans Vue
+      domain/          logique pure du jeu (grille, traits, victoire) - testée, sans Vue
       stores/          Pinia : auth, settings (cookies)
       middleware/      auth, admin, guest
     i18n/locales/      fr.json, en.json

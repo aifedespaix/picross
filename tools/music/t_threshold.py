@@ -1,4 +1,4 @@
-"""05 · LE SEUIL (« threshold ») — la dernière porte avant le fond.
+"""05 · LE SEUIL (« threshold ») - la dernière porte avant le fond.
 Sol mineur, 80 BPM, 16 mesures. Un cœur (deux battements) toutes les mesures, bourdon dont le filtre respire (aller-retour : la boucle reste continue),
 notes graves espacées, un frottement aigu qui monte et retombe. L'attente avant le choc."""
 from loop import *

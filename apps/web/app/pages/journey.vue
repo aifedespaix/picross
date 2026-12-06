@@ -381,7 +381,7 @@ useSeoMeta({
         <NuxtLink :to="localePath('gallery')" class="underline underline-offset-4">
           {{ t('journey.library') }}
         </NuxtLink>
-        <span class="text-slate-500 dark:text-slate-400"> — {{ t('journey.libraryHint') }}</span>
+        <span class="text-slate-500 dark:text-slate-400"> - {{ t('journey.libraryHint') }}</span>
       </p>
     </header>
 

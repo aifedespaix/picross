@@ -13,7 +13,7 @@ const switchLocalePath = useSwitchLocalePath();
     <div
       class="mx-auto flex max-w-6xl flex-col gap-4 px-4 sm:flex-row sm:items-center sm:justify-between"
     >
-      <p>© {{ new Date().getFullYear() }} {{ t('app.name') }} — {{ t('footer.tagline') }}</p>
+      <p>© {{ new Date().getFullYear() }} {{ t('app.name') }} - {{ t('footer.tagline') }}</p>
       <nav :aria-label="t('footer.nav')" class="flex flex-wrap items-center gap-x-5 gap-y-2">
         <NuxtLink :to="localePath('index')" class="hover:underline">{{ t('nav.home') }}</NuxtLink>
         <NuxtLink :to="localePath('journey')" class="hover:underline">{{

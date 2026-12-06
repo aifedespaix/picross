@@ -53,7 +53,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   const parsed = schema.safeParse(source);
   if (!parsed.success) {
     const details = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
-    throw new Error(`Configuration invalide — ${details}`);
+    throw new Error(`Configuration invalide - ${details}`);
   }
   const raw = parsed.data;
   const production = raw.NODE_ENV === 'production';

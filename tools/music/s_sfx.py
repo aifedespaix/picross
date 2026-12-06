@@ -1,4 +1,4 @@
-"""Sons de jeu et d'interface — même langage que les musiques : bois, cordes pincées rondes, souffle ; jamais de cloche FM (L-A19),
+"""Sons de jeu et d'interface - même langage que les musiques : bois, cordes pincées rondes, souffle ; jamais de cloche FM (L-A19),
 jamais de bip « jeu vidéo ». Sobres (DA « à la Apple ») : courts, doux, un seul timbre dominant par son.
 Sons tonals accordés sur DO (pentatonique majeure) pour s'additionner sans fausse note ; `fill` est une seule note de base (do4) que le jeu
 transpose à l'exécution (detune) : tracer une ligne joue un petit arpège.
@@ -115,7 +115,7 @@ def win(stars):
 for s in (1, 2, 3):
     SFX[f"win{s}"] = win(s)
 
-# boss vaincu : ré mineur, grave, lent — la fin de chapitre pèse
+# boss vaincu : ré mineur, grave, lent - la fin de chapitre pèse
 L = int(5.0 * SR)
 b = np.zeros(L)
 mixin(b, drone(midi(38), 4.2, np.random.default_rng(5), cut=520, amp=0.8), 0.0, 0.6)

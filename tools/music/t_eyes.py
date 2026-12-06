@@ -1,4 +1,4 @@
-"""03 · LES YEUX (« eyes ») — on vous observe, deux points rouges au loin.
+"""03 · LES YEUX (« eyes ») - on vous observe, deux points rouges au loin.
 Ré mineur, 84 BPM, 16 mesures. Un bourdon grave, deux notes aiguës qui « clignent » en alternance gauche/droite (les deux yeux),
 un cœur très lointain (sous-grave) toutes les deux mesures, quelques tics de hi-hat. Demi-ton Mib sur la 3e phrase : le malaise."""
 from loop import *

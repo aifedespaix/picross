@@ -1,4 +1,4 @@
-// Fichier généré par scripts/bundle-migrations.ts — ne pas modifier à la main.
+// Fichier généré par scripts/bundle-migrations.ts - ne pas modifier à la main.
 import type { MigrationMeta } from 'drizzle-orm/migrator';
 
 export const migrations: MigrationMeta[] = [

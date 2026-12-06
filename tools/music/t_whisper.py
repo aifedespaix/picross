@@ -1,4 +1,4 @@
-"""02 · LE MURMURE (« whisper ») — quelque chose chuchote entre les lignes.
+"""02 · LE MURMURE (« whisper ») - quelque chose chuchote entre les lignes.
 La mineur, 76 BPM, 16 mesures. Plucks plus rares, souffles filtrés (chuchotements sans mots) qui passent d'une oreille à l'autre,
 tics de bois en contretemps. Toujours pas de batterie : l'inquiétude vient du vide, pas du bruit."""
 from loop import *

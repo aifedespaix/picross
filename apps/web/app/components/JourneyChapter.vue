@@ -84,7 +84,7 @@ function label(node: Node): string {
     stars ? t('journey.starsOf', { n: stars }) : '',
   ]
     .filter(Boolean)
-    .join(' — ');
+    .join(' - ');
 }
 </script>
 

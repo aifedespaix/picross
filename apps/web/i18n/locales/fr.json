@@ -221,7 +221,7 @@
   },
   "seo": {
     "home": {
-      "title": "Picross en ligne gratuit — nonogrammes à résoudre et à créer",
+      "title": "Picross en ligne gratuit - nonogrammes à résoudre et à créer",
       "description": "Jouez au picross (nonogramme) gratuitement : résolvez des grilles pixel art, créez les vôtres et partagez-les. Sur mobile, tablette et ordinateur, sans inscription."
     },
     "gallery": {
@@ -229,11 +229,11 @@
       "description": "Plus de 100 grilles de picross, du facile à l’expert : recherchez, filtrez par difficulté et jouez gratuitement."
     },
     "play": {
-      "title": "Picross « {title} » — grille {width} × {height}",
+      "title": "Picross « {title} » - grille {width} × {height}",
       "description": "Résolvez la grille de picross « {title} » ({width} × {height}) en ligne gratuitement. Jouable à la souris, au doigt ou au clavier."
     },
     "journey": {
-      "title": "Parcours — picross à difficulté progressive",
+      "title": "Parcours - picross à difficulté progressive",
       "description": "Résolvez plus de 150 grilles de picross dans l’ordre : chapitres, bifurcations, boss et étoiles. Gratuit, sans inscription."
     }
   },

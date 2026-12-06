@@ -18,7 +18,7 @@ export interface Level {
   /** Nombre de cases pleines de la solution. */
   filled: number;
   difficulty: Difficulty;
-  /** Score de difficulté continu (0–100) : c'est lui qui ordonne le parcours. */
+  /** Score de difficulté continu (0-100) : c'est lui qui ordonne le parcours. */
   score: number;
 }
 

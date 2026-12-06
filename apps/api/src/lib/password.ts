@@ -1,6 +1,6 @@
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
 
-/** scrypt (paramètres OWASP : N=2^15, r=8, p=3) — pas de dépendance native à compiler. */
+/** scrypt (paramètres OWASP : N=2^15, r=8, p=3) - pas de dépendance native à compiler. */
 const PARAMS = { N: 2 ** 15, r: 8, p: 3, maxmem: 128 * 1024 * 1024 } satisfies ScryptOptions;
 const KEY_LENGTH = 64;
 

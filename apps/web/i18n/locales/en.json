@@ -221,7 +221,7 @@
   },
   "seo": {
     "home": {
-      "title": "Free online Picross — nonograms to solve and create",
+      "title": "Free online Picross - nonograms to solve and create",
       "description": "Play picross (nonograms) for free: solve pixel-art puzzles, create your own and share them. Works on mobile, tablet and desktop, no sign-up needed."
     },
     "gallery": {
@@ -229,11 +229,11 @@
       "description": "Over 100 picross puzzles, from easy to expert: search, filter by difficulty and play for free."
     },
     "play": {
-      "title": "Picross “{title}” — {width} × {height} puzzle",
+      "title": "Picross “{title}” - {width} × {height} puzzle",
       "description": "Solve the picross puzzle “{title}” ({width} × {height}) online for free. Play with a mouse, your finger or the keyboard."
     },
     "journey": {
-      "title": "Journey — picross with progressive difficulty",
+      "title": "Journey - picross with progressive difficulty",
       "description": "Solve 150+ picross puzzles in order: chapters, forks, bosses and stars. Free, no sign-up."
     }
   },

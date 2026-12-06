@@ -209,11 +209,11 @@ Navigateur ──▶ Vercel (fonctions Nuxt + API Hono) ──libsql://──▶
 
 ## V1. Créer la base Turso
 
-**Option A — via Vercel (le plus simple)** : projet Vercel → **Storage** → **Create Database** → **Turso**.
+**Option A - via Vercel (le plus simple)** : projet Vercel → **Storage** → **Create Database** → **Turso**.
 L'intégration crée la base et injecte `TURSO_DATABASE_URL` et `TURSO_AUTH_TOKEN` dans le projet : l'application
 les reconnaît telles quelles.
 
-**Option B — avec la CLI Turso** :
+**Option B - avec la CLI Turso** :
 
 ```bash
 curl -sSfL https://get.tur.so/install.sh | bash

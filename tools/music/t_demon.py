@@ -1,4 +1,4 @@
-"""07 · LE DÉMON (« demon », boss) — il vous attendait. Parfait, ou presque.
+"""07 · LE DÉMON (« demon », boss) - il vous attendait. Parfait, ou presque.
 Ré mineur, 118 BPM (tempo-maître de la Factory), 16 mesures. Le plus dense du jeu mais toujours ≤ 4 couches : kick rond, basse 303 rare
 (un seul motif, deuxième moitié seulement : l'acid est une signature, pas un fond), arpège de plucks, nappe sombre."""
 from loop import *
